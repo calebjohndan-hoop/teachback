@@ -112,7 +112,11 @@ def new_session(llm, topic: str, persona: str, level: str, max_rounds: int, chal
     session = Session(topic=topic, persona=persona, level=level, max_rounds=max_rounds,
                       challenge=challenge, concepts=concepts, notes=notes, notes_name=notes_name,
                       reteach=bool(focus))
-    session.turns.append(Turn("student", _student_reply(llm, session, None, "opening")))
+    if focus:  # re-teach: open on the most important idea they missed, not "start from the beginning"
+        first = max(concepts, key=lambda c: c.weight)
+        session.turns.append(Turn("student", _student_reply(llm, session, first, "reteach_opening")))
+    else:
+        session.turns.append(Turn("student", _student_reply(llm, session, None, "opening")))
     return session
 
 

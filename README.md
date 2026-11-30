@@ -18,7 +18,7 @@ Explaining something is the fastest way to find out whether you really understan
 - **Final report:** mark, grade, highlighted quotes, AI-written corrections, next steps and a downloadable transcript.
 - **Progress tracker:** every finished lesson's mark is listed in the sidebar, so you can see a re-teach pay off.
 - **Challenge mode:** hides the marking scheme so you have to work out what matters.
-- **Dark mode:** follows your device setting automatically (or switch in ⋮ → Settings → Theme). The exercise-book styling has its own dark palette.
+- **Dark mode:** follows your device setting automatically (or pick Light or Dark in the ⋮ menu). The exercise-book styling has its own dark palette.
 - **Never goes down mid-lesson, never fakes a mark:** if Gemini is overloaded, the app switches models. If every model is down, an offline backup brain keeps the conversation going, but marking pauses: your message isn't marked until Gemini's examiner can check it, so a busy server can't inflate or sink your score.
 
 ![Marking scheme built from uploaded lecture notes, with a misconception and extra credit](docs/5_notes_and_extra_credit.png)
@@ -94,7 +94,7 @@ python -m pip install pytest reportlab
 python -m pytest -q
 ```
 
-26 tests cover scoring, quote verification (including short formulas like `V = IR`), extra credit, blocking attempts to game the marks, re-teach, reading PDF and text notes, model fallback, marking never falling back to the offline brain, the offline backup brain, malformed AI output, progress tracking, and a full click-through of the UI.
+28 tests cover scoring, quote verification (including short formulas like `V = IR`), extra credit, blocking attempts to game the marks, re-teach, reading PDF and text notes, model fallback, marking never falling back to the offline brain, the offline backup brain, malformed AI output, progress tracking, and a full click-through of the UI.
 
 ## Project structure
 

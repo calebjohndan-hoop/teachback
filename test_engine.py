@@ -247,6 +247,25 @@ def test_scheme_quote_is_not_also_extra_credit():
     assert s.concepts[0].status == "partial" and s.bonus == []
 
 
+def test_reteach_opens_on_a_missed_idea():
+    llm = MockLLM()
+    s = coach.new_session(llm, "Ohm's law", "kid", "college", 4)
+    s.concepts[0].status = "clear"
+    s2 = coach.reteach(llm, s)
+    target = max(s2.concepts, key=lambda c: c.weight)
+    assert target.name in s2.turns[0].text
+
+
+def test_extra_credit_cannot_repeat_a_scheme_idea():
+    from engine import apply_bonus
+    s = make_session(("partial", 3))
+    s.concepts[0].name = "Barrier Potential"
+    s.turns.append(Turn("teacher", "The fixed ions set up a barrier potential across the junction."))
+    apply_bonus(s, {"bonus": [{"insight": "Fixed ions cause the barrier potential",
+                               "evidence": "fixed ions set up a barrier potential"}]})
+    assert s.bonus == []
+
+
 def test_offline_brain_grades_unfamiliar_concepts():
     llm = MockLLM()
     s = coach.new_session(llm, "Photosynthesis", "kid", "college", 3,

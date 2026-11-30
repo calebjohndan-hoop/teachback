@@ -197,6 +197,8 @@ def apply_bonus(session: Session, result: dict) -> list[dict]:
         evidence = " ".join(str(item.get("evidence", "")).split())
         if not insight or _norm(insight) in seen:
             continue
+        if any(len(_norm(c.name).split()) >= 2 and _norm(c.name) in _norm(insight) for c in session.concepts):
+            continue  # it's an idea already on the scheme, not extra credit
         q = _norm(evidence)
         if q and any(q in old or old in q for old in seen_quotes + concept_quotes if old):
             continue  # same sentence already earned extra credit; don't count it twice

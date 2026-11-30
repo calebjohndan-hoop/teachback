@@ -106,7 +106,7 @@ def theme_sync() -> None:
     app's real background colour (st.context.theme can lag behind a theme switch)."""
     try:
         if st.context.theme.type == "dark":
-            st.markdown('<style>:root{--paper:#12151C;--ink:#E8ECF4;--ink-soft:#A7B1C6;--rule:#2B3448;'
+            st.markdown('<style>html:not([data-tb-theme="light"]){--paper:#12151C;--ink:#E8ECF4;--ink-soft:#A7B1C6;--rule:#2B3448;'
                         '--red:#FF8A7A;--green:#6BD49A;--amber:#F4BE62;--hi:rgba(250,204,21,.32);'
                         '--card:#1A1F2B;--sheet:#161B26;--margin:rgba(255,138,122,.45);--focus:#8FB3FF;}</style>',
                         unsafe_allow_html=True)
@@ -234,7 +234,7 @@ with st.sidebar:
         "🔎 **No made-up credit:** the examiner must quote your exact words, and the app "
         "checks every quote in code before it changes your mark."
     )
-    st.caption("🌙 Dark mode follows your device. To switch, open the ⋮ menu (top right) → Settings → Theme.")
+    st.caption("🌙 Dark mode follows your device. To switch, open the ⋮ menu (top right) and pick Light or Dark.")
     with st.expander("Advanced"):
         st.text_input("Gemini model", value=os.getenv("GEMINI_MODEL", DEFAULT_MODEL), key="model_name",
                       help="If this model is busy or retired, TeachBack switches to another automatically.")
