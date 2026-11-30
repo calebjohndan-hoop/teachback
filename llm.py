@@ -166,18 +166,31 @@ class GeminiLLM:
 
 
 class FallbackLLM:
-    """Use Gemini, but if every Gemini model is down or rate-limited, quietly switch to the
-    offline brain so the lesson keeps going instead of showing an error (e.g. during judging)."""
+    """Use Gemini, but if every Gemini model is down or rate-limited, switch to the offline
+    brain for the student's questions and the setup so the lesson keeps going. Marking is
+    the exception: it never falls back, so a busy Gemini can't inflate (or sink) a score."""
 
     def __init__(self, primary, backup):
         self.primary = primary
         self.backup = backup
         self.degraded = False
 
+    # Marks must only ever come from the real examiner. The offline brain can keep the
+    # conversation going, but it is never allowed to change a score.
+    NEVER_FALL_BACK = {"evaluate"}
+
     def json(self, task: str, system: str, prompt: str, context: dict | None = None, temperature: float = 0.2) -> dict:
         try:
             return self.primary.json(task, system, prompt, context=context, temperature=temperature)
         except LLMError as e:
+            if task in self.NEVER_FALL_BACK:
+                time.sleep(2)  # Gemini overloads are usually a few seconds long
+                try:
+                    return self.primary.json(task, system, prompt, context=context, temperature=temperature)
+                except LLMError as e2:
+                    log.warning("examiner unavailable, message not marked: %s", str(e2)[:120])
+                    raise LLMError("Gemini's examiner is busy, so this message wasn't marked. "
+                                   "Send it again in a few seconds.") from e2
             log.warning("falling back to offline brain for %s: %s", task, str(e)[:120])
             self.degraded = True
             return self.backup.json(task, system, prompt, context=context, temperature=temperature)

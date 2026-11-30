@@ -151,10 +151,11 @@ def get_llm():
 def run(fn, *args, **kwargs):
     """Call a coach action and remember if Gemini was down so we can tell the user."""
     llm = get_llm()
-    out = fn(llm, *args, **kwargs)
-    if getattr(llm, "degraded", False):
-        st.session_state.degraded = True
-    return out
+    try:
+        return fn(llm, *args, **kwargs)
+    finally:
+        # Show the notice only while Gemini is actually down; clear it once it answers again.
+        st.session_state.degraded = bool(getattr(llm, "degraded", False))
 
 
 def scroll_to_top() -> None:
@@ -320,8 +321,8 @@ def marking_rows(s, with_quotes: bool = False) -> str:
 
 def notices(s) -> None:
     if st.session_state.get("degraded"):
-        st.info("Gemini is busy right now, so your student switched to the offline backup brain. "
-                "Marking is simpler until Gemini is back; just keep teaching.")
+        st.info("Gemini is busy right now, so the offline backup brain filled in for a moment. "
+                "Your marks only ever change when Gemini's examiner checks your words.")
 
 
 def render_dashboard(s) -> None:

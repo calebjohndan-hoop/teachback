@@ -213,6 +213,40 @@ def test_fallback_llm_switches_to_offline_brain():
     assert f.degraded and len(s.concepts) >= 3
 
 
+def test_busy_gemini_never_lets_the_offline_brain_mark(monkeypatch):
+    import time
+    import pytest
+    from llm import FallbackLLM, LLMError
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+
+    class SetupOkThenDown:
+        def __init__(self): self.mock = MockLLM()
+        def json(self, task, *a, **k):
+            if task == "evaluate":
+                raise LLMError("503 UNAVAILABLE")
+            return self.mock.json(task, *a, **k)
+        def text(self, *a, **k): return self.mock.text(*a, **k)
+
+    f = FallbackLLM(SetupOkThenDown(), MockLLM())
+    s = coach.new_session(f, "Ohm's law", "kid", "college", 6)
+    n = len(s.turns)
+    with pytest.raises(LLMError):
+        coach.teacher_turn(f, s, "Voltage is the push, current is the flow, and V = IR links them.")
+    assert len(s.turns) == n                                  # message handed back to resend
+    assert all(c.status == "not_covered" for c in s.concepts)  # no marks from the backup brain
+
+
+def test_scheme_quote_is_not_also_extra_credit():
+    from engine import apply_evaluation
+    s = make_session(("not_covered", 2))
+    s.turns.append(Turn("teacher", "A rectifier turns AC into DC because a diode conducts one way."))
+    apply_evaluation(s, {
+        "concepts": [{"id": s.concepts[0].id, "status": "partial", "evidence": "A rectifier turns AC into DC"}],
+        "bonus": [{"insight": "Diodes convert AC to DC", "evidence": "rectifier turns AC into DC"}],
+    })
+    assert s.concepts[0].status == "partial" and s.bonus == []
+
+
 def test_offline_brain_grades_unfamiliar_concepts():
     llm = MockLLM()
     s = coach.new_session(llm, "Photosynthesis", "kid", "college", 3,

@@ -182,6 +182,11 @@ def apply_bonus(session: Session, result: dict) -> list[dict]:
     Bonus is shown to the learner but never changes the score."""
     items = result.get("bonus", []) if isinstance(result, dict) else []
     teacher = session.teacher_text()
+    # A sentence already used as evidence for a scheme idea is not "extra" credit.
+    concept_quotes = [_norm(c.evidence) for c in session.concepts if c.evidence]
+    if isinstance(result, dict):
+        concept_quotes += [_norm(str(i.get("evidence", ""))) for i in result.get("concepts", [])
+                           if isinstance(i, dict) and i.get("evidence")]
     added = []
     seen = {_norm(b["insight"]) for b in session.bonus}
     seen_quotes = [_norm(b["evidence"]) for b in session.bonus]
@@ -193,7 +198,7 @@ def apply_bonus(session: Session, result: dict) -> list[dict]:
         if not insight or _norm(insight) in seen:
             continue
         q = _norm(evidence)
-        if q and any(q in old or old in q for old in seen_quotes):
+        if q and any(q in old or old in q for old in seen_quotes + concept_quotes if old):
             continue  # same sentence already earned extra credit; don't count it twice
         if not verify_quote(evidence, teacher):
             session.rejected += 1

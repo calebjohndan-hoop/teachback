@@ -89,12 +89,14 @@ Everything the teacher has written so far (your ONLY evidence):
 </teacher>
 
 For EVERY rubric id return:
-- status: "clear" (correct and complete), "partial" (correct but vague or incomplete), "misconception" (states something factually wrong), or "not_covered"
+- status: "clear" (correct and complete), "partial" (correct but vague or incomplete), "misconception" (states something factually wrong), or "not_covered".
+  Judge each rubric id ONLY by what its own quote shows. Naming a term in passing (e.g. "until breakdown") is at most "partial"; it is never "clear" for a whole idea. Never reuse one quote to mark several different ideas "clear".
 - evidence: ONE continuous EXACT quote copied word for word from the teacher text (max 25 words, no "..." joins) that justifies the status; "" if not_covered
 - note: feedback for the teacher, under 15 words
 
 Also list up to 2 BONUS insights: correct, relevant ideas the teacher explained that are NOT covered
-by any rubric item (a good analogy, an edge case, a real-world use). Each needs an exact quote too.
+by any rubric item (a good analogy, an edge case, a real-world use). Each needs an exact quote too,
+and it must NOT be a quote you used for a rubric id above.
 Leave bonus empty if there are none; never invent one.
 {already}
 
