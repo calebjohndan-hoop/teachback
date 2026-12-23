@@ -361,6 +361,9 @@ def marking_rows(s, with_quotes: bool = False) -> str:
 def notices() -> None:
     if st.session_state.get("problem"):
         st.warning(st.session_state.problem)
+        if st.session_state.get("told") != st.session_state.problem:
+            st.toast(st.session_state.problem, duration=6)  # seen even if the page is scrolled down
+    st.session_state.told = st.session_state.get("problem")
     if st.session_state.get("degraded"):
         st.info("Gemini is busy right now, so the offline backup brain filled in for a moment. "
                 "Your marks only ever change when Gemini's examiner checks your words.")

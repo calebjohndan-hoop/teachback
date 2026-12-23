@@ -90,6 +90,7 @@ def test_when_the_ai_fails_you_can_carry_on(app, monkeypatch):
     at.chat_input(key="chat").set_value(VOLT).run()
     assert not at.exception
     assert "back in the box" in at.warning[0].value
+    assert "back in the box" in at.toast[0].value             # also visible when scrolled down
     assert not at.chat_input(key="chat").disabled              # not locked out
     assert at.session_state["session"].rounds_done == 0
     monkeypatch.setattr(coach, "teacher_turn", real)
