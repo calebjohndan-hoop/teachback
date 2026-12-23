@@ -6,7 +6,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 
-from quotes import locate, same_sentence, tokens
+from quotes import locate, same_sentence, shares_words, tokens
 
 STATUSES = ("not_covered", "partial", "clear", "misconception")
 STATUS_POINTS = {"not_covered": 0.0, "misconception": 0.0, "partial": 0.5, "clear": 1.0}
@@ -189,7 +189,7 @@ def apply_bonus(session: Session, result: dict) -> list[dict]:
         if hit is None:
             session.rejected += 1
             continue
-        if any(same_sentence(hit[1], u) for u in used):
+        if any(shares_words(hit[1], u) for u in used):
             continue  # that sentence has already earned something
         session.verified += 1
         entry = {"insight": insight, "evidence": hit[1]}

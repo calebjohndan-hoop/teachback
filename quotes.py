@@ -203,3 +203,10 @@ def same_sentence(a: str, b: str) -> bool:
         x, y = y, x
     inside = f" {' '.join(x)} " in f" {' '.join(y)} "
     return inside and len(y) <= 2 * len(x)
+
+
+def shares_words(a: str, b: str) -> bool:
+    """Is one quote inside the other, however long it is? Used for extra credit, which has to
+    come from something that hasn't earned anything yet."""
+    x, y = (" ".join(t[0] for t in tokens(q)) for q in (a, b))
+    return bool(x and y) and (f" {x} " in f" {y} " or f" {y} " in f" {x} ")

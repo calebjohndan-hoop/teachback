@@ -91,3 +91,15 @@ def test_long_lessons_are_checked_quickly():
 ])
 def test_symbols_stay_attached_to_the_learners_words(quote, source, shown):
     assert find_quote(quote, source) == shown
+
+
+def test_extra_credit_cant_come_from_words_that_already_earned_a_mark():
+    from engine import Concept, Session, Turn, apply_evaluation
+    said = "An address is just the number of a byte in memory, usually written in hexadecimal, and &x gives you the address where x starts"
+    s = Session("Pointers in C", "kid", "college", 6)
+    s.concepts = [Concept("c1", "Memory address", "d")]
+    s.turns = [Turn("teacher", said + ". It's like a house number.")]
+    apply_evaluation(s, {"concepts": [{"id": "c1", "status": "clear", "evidence": said}],
+                         "bonus": [{"insight": "Bytes have numbers", "evidence": "the number of a byte in memory"},
+                                   {"insight": "House number analogy", "evidence": "It's like a house number"}]})
+    assert [b["insight"] for b in s.bonus] == ["House number analogy"]

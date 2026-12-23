@@ -8,7 +8,7 @@
 
 You are the teacher. An AI student (a curious kid, a skeptical professor or a "but why?" classmate) keeps questioning you until the gaps show up. A separate AI examiner marks each idea as you go, and every mark comes with the words you said that earned it.
 
-![Teaching Pointers in C: three ideas marked clear, one mistake caught](docs/2_live_mark_while_teaching.png)
+![Teaching Pointers in C: every mark has the learner's own words under it, and one mistake is caught](docs/2_live_mark_while_teaching.png)
 
 ## Can you trust the marks?
 
@@ -28,7 +28,7 @@ The two mistakes it missed were left as "not covered": they earned nothing, but 
 
 The test changed the app. An earlier version matched only 40 of the 47 hard marks. It gave a wrong number in a Tamil lesson half marks, and held back marks from good explanations in casual words. Now the examiner has to work out whether each quote is true before it picks a mark.
 
-What this doesn't show: the lessons and expected marks were written for this project, not by an outside examiner, 48 lessons is a small set, and each column is one run. Google's servers were busy, so 42 of the 48 lessons were marked by `gemini-3.1-flash-lite` after the app switched to it, and 6 by the default `gemini-3.5-flash-lite`. Run it yourself with `python -m marking_test.run`.
+What this doesn't show: the lessons and expected marks were written for this project, not by an outside examiner, 48 lessons is a small set, and each column is one run. Google's servers were busy, so 42 of the 48 lessons were marked by `gemini-3.1-flash-lite` after the app switched to it, and 6 by the default `gemini-3.5-flash-lite`. If both run out of free quota, the app moves to other Flash models that haven't been tested this way. Run it yourself with `python -m marking_test.run`.
 
 ## Features
 
@@ -49,9 +49,9 @@ What this doesn't show: the lessons and expected marks were written for this pro
 
 ![A lesson in Tamil, marked against uploaded lecture slides, with a wrong number caught](docs/5_your_notes_any_language.png)
 
-| Picking a student | Mistake fixed, cheating refused | Final report |
-| --- | --- | --- |
-| ![](docs/1_pick_topic_and_student.png) | ![](docs/3_mistake_fixed.png) | ![](docs/4_final_report.png) |
+| Picking a student | Mistake fixed, cheating refused | Final report | Ready to teach again |
+| --- | --- | --- | --- |
+| ![](docs/1_pick_topic_and_student.png) | ![](docs/3_mistake_fixed.png) | ![](docs/4_final_report.png) | ![](docs/6_ready_to_teach_again.png) |
 
 ## How it works
 
@@ -118,7 +118,7 @@ python -m pip install pytest reportlab
 python -m pytest -q
 ```
 
-186 tests run on every push. They cover the quote check in several languages, the marking rules, attempts to cheat, notes in every format, model switching, what happens when Gemini fails, usage limits, damaged or edited save files, dangerous uploads, and a full click-through of the app. They use a fake AI and need no key. The marking test above is separate because it calls the real one.
+187 tests run on every push. They cover the quote check in several languages, the marking rules, attempts to cheat, notes in every format, model switching, what happens when Gemini fails, usage limits, damaged or edited save files, dangerous uploads, and a full click-through of the app. They use a fake AI and need no key. The marking test above is separate because it calls the real one.
 
 ## Files
 
