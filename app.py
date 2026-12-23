@@ -511,38 +511,6 @@ def render_report(s) -> None:
                 st.markdown(f"**{md(x['concept'])}**: {md(x['correct_idea'])}")
 
 
-# TEMPORARY: run the marking test once with the deployed key, then this block gets removed.
-def _marking_test() -> None:
-    import time
-
-    from marking_test import run as mt
-
-    @st.cache_resource(show_spinner="Running the marking test...")
-    def once(_v: int):
-        gem = get_llm().primary
-        rows, bad = [], []
-        from marking_test.cases import EASY, HARD
-        for i, item in enumerate({1: EASY, 2: HARD}[_v % 10]):
-            for attempt in range(3):
-                try:
-                    rows += mt.mark_one(gem, item)
-                    break
-                except LLMError as e:
-                    bad.append(f"{i}: {str(e)[:200]}")
-                    time.sleep(15)
-            time.sleep(4)
-        return gem.model, mt.report(rows), bad, rows
-    model, text, bad, rows = once(int(st.query_params.get("v", "1")))
-    st.code(f"DONE {model}\n{text}\n\nretries: {bad}")
-    st.json(rows, expanded=False)
-    st.stop()
-
-
-import hashlib  # noqa: E402
-
-if hashlib.sha256(st.query_params.get("marktest", "").encode()).hexdigest() == "30b0a1f14e7cb0fefa97ab0d2a33baabf0603911647fed3baf0e226933922d37":
-    _marking_test()
-
 render_header()
 session = st.session_state.get("session")
 if session is None:
