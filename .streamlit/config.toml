@@ -1,5 +1,5 @@
 # Editing this file makes Streamlit Cloud restart the app cleanly, so change it last after a code update.
-# Last change: extra credit rule
+# Last change: simpler hidden character filter
 [server]
 maxUploadSize = 20
 
