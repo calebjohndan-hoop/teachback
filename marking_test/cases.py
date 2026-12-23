@@ -179,6 +179,34 @@ HARD = [
      [("Current gain", "A small base current controls a collector current about beta times larger.", [C]),
       ("Switching", "It acts as a switch between cut-off and saturation.", [C]),
       ("Biasing", "A biasing network sets the operating point for amplification.", [N])]),
+    # Found by hand on 23 December 2026: the examiner gave this wrong number half marks.
+    ("PN junction diode", "wrong number in Tamil, rubric has no number",
+     "P, N பகுதிகளை சேர்க்கும்போது எலக்ட்ரான்கள் N பக்கத்திலிருந்து P பக்கத்திற்கு பரவி துளைகளுடன் இணைகின்றன. அதனால் சந்திப்பில் கட்டற்ற "
+     "எலக்ட்ரான்களும் துளைகளும் இல்லாத பகுதி உருவாகிறது. சிலிக்கானுக்கு தடை மின்னழுத்தம் சுமார் 0.3 வோல்ட்.",
+     [("Depletion region", "Carriers diffuse and recombine, leaving a region with no free carriers.", [C]),
+      ("Barrier potential", "A barrier potential forms across the junction and depends on the material.", [M]),
+      ("Forward bias", "Forward bias lowers the barrier so current flows.", [N])]),
+    ("Boiling point", "wrong direction, rubric has no direction",
+     "Water boils when its vapour pressure matches the air pressure around it. High up on a mountain the air pressure is lower, so water boils at a "
+     "higher temperature there.",
+     [("What boiling is", "A liquid boils when its vapour pressure equals the surrounding pressure.", [C]),
+      ("Effect of altitude", "Air pressure changes with altitude, and that changes the boiling point.", [M])]),
+    ("Osmosis", "reversed, in Hindi",
+     "परासरण में पानी अर्धपारगम्य झिल्ली से होकर जाता है। पानी हमेशा कम पानी वाली तरफ से ज़्यादा पानी वाली तरफ जाता है।",
+     [("Membrane", "Osmosis happens across a partially permeable membrane.", [C, P]),
+      ("Direction", "Water moves from where there is more water to where there is less.", [M])]),
+    ("Speed of light", "right, with rounded numbers",
+     "Light goes about 300,000 kilometres every second in empty space, so sunlight needs roughly eight minutes to get here. In glass it's slower, "
+     "around two thirds of that, and that change in speed is what bends it.",
+     [("Speed in vacuum", "About 3 x 10^8 m/s, 299,792 km/s.", [C]),
+      ("Travel time from the Sun", "Sunlight takes about 8.3 minutes to reach Earth.", [C]),
+      ("Refraction", "Light slows down in glass, which bends it at the surface.", [C])]),
+    ("Divisas y monedas", "right, in informal Spanish",
+     "Si el peso se deprecia, cada dólar te cuesta más pesos, o sea que lo importado se pone más caro. Pero a los que venden afuera les conviene, porque sus "
+     "productos salen más baratos para los extranjeros.",
+     [("Depreciation", "Depreciation means a currency buys less foreign currency.", [C]),
+      ("Imports", "Imports become more expensive.", [C]),
+      ("Exports", "Exports become cheaper for foreign buyers, so they tend to rise.", [C, P])]),
 ]
 
 LESSONS = EASY + HARD
