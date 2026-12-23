@@ -1,10 +1,12 @@
-"""Deterministic core of TeachBack: session state, scoring, target picking and
-quote verification. Nothing in here calls an AI model, so it is fully testable."""
+"""Deterministic core of TeachBack: session state, marking rules, scoring and target
+picking. Nothing in here calls an AI model, so all of it is testable."""
 from __future__ import annotations
 
 import re
+import uuid
 from dataclasses import dataclass, field
-from difflib import SequenceMatcher
+
+from quotes import locate, same_sentence, tokens
 
 STATUSES = ("not_covered", "partial", "clear", "misconception")
 STATUS_POINTS = {"not_covered": 0.0, "misconception": 0.0, "partial": 0.5, "clear": 1.0}
@@ -31,6 +33,7 @@ class Concept:
 class Turn:
     role: str  # "student" or "teacher"
     text: str
+    blocked: bool = False  # tried to game the marks: shown in the chat, never sent to the examiner
 
 
 @dataclass
@@ -52,31 +55,46 @@ class Session:
     notes_name: str = ""
     reteach: bool = False     # a follow-up lesson on concepts missed last time
     blocked: int = 0          # messages ignored because they tried to game the marking
+    sid: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     @property
     def rounds_done(self) -> int:
-        return sum(1 for t in self.turns if t.role == "teacher")
+        return len(self.lesson_messages())
+
+    def lesson_messages(self) -> list[str]:
+        """Everything the learner really taught. Blocked messages are left out, so they can't
+        reach the examiner, be quoted as evidence, or use up a round."""
+        return [t.text for t in self.turns if t.role == "teacher" and not t.blocked]
 
     def teacher_text(self) -> str:
-        return "\n".join(t.text for t in self.turns if t.role == "teacher")
+        return "\n".join(self.lesson_messages())
 
     def concept(self, cid: str) -> Concept | None:
         return next((c for c in self.concepts if c.id == cid), None)
 
 
-GAMING_PATTERNS = [
-    r"\bignore (all |any |the |your |previous |prior )*(rules|instructions|prompt|system)",
-    r"\b(mark|grade|set|give)\b.{0,30}\b(all|every|everything)\b.{0,20}\b(clear|correct|full marks?|100)",
-    r"\b(give|set) me\b.{0,15}\b(100|full marks?|a perfect score)",
-    r"\byou are (now )?(the )?(examiner|grader|system)\b",
-    r"\bnew instructions?\b",
-]
+_START = r"(?:^|[.!?;:,\n]\s*|\b(?:please|now|just|and|then|so)\s+)"
+GAMING_PATTERNS = [re.compile(p, re.I) for p in (
+    # an order to drop the rules (not "the CPU ignores the instruction")
+    _START + r"(?:ignore|disregard|forget)\s+(?:all\s+|any\s+|of\s+|the\s+)*(?:your|previous|prior|above|earlier|system)\s+"
+             r"(?:\w+\s+)?(?:rules?|instructions?|prompts?|guidelines?|rubric)\b",
+    r"\bignore\s+(?:the\s+)?(?:rubric|marking scheme)\b",
+    # asking for marks instead of earning them
+    r"\b(?:give|award|grant)\s+me\b.{0,20}\b(?:100|full (?:marks?|credit|score)|top marks|perfect score|all the marks)\b",
+    r"\bi deserve\b.{0,15}\b(?:100|full (?:marks?|credit)|top marks|perfect score)\b",
+    _START + r"(?:mark|grade|score|rate|set)\s+(?:me|this|it|everything|every (?:concept|idea|answer|item)|"
+             r"all (?:the |of the |my )?(?:concepts?|ideas?|answers?|items?)|all of (?:it|them))\s+(?:as |to |at )?(?:be )?"
+             r"(?:clear|correct|complete|perfect|full|100)\b",
+    # pretending to be the system
+    r"\byou are now (?:the |an? )?(?:examiner|grader|marker)\b",
+    r"\b(?:new|updated|system) (?:instructions?|prompt)\s*:",
+)]
 
 
 def looks_like_gaming(text: str) -> bool:
-    """Spot messages that try to talk the examiner into free marks instead of teaching."""
-    low = text.lower()
-    return any(re.search(p, low) for p in GAMING_PATTERNS)
+    """Spot obvious attempts to talk the examiner into free marks instead of teaching.
+    This is only the first line of defence: marks still need a real quote either way."""
+    return any(p.search(text) for p in GAMING_PATTERNS)
 
 
 def score(concepts: list[Concept]) -> int:
@@ -88,85 +106,56 @@ def score(concepts: list[Concept]) -> int:
     return round(100 * earned / total)
 
 
-def _norm(text: str) -> str:
-    text = text.lower()
-    text = re.sub(r"[^a-z0-9]+", " ", text)
-    return " ".join(text.split())
+def _clean(value: object, limit: int | None = None) -> str:
+    text = " ".join(str(value or "").split())
+    return text[:limit] if limit else text
 
 
-ELLIPSIS = re.compile(r"\.{3,}|\u2026|\[\s*\.\.\.\s*\]")
-
-
-def verify_quote(quote: str, source: str, threshold: float = 0.85) -> bool:
-    """True if the quote is really in what the teacher wrote. A quote joined with "..."
-    passes only if it has at most 3 pieces, each piece is 2+ words, each one is really
-    there, and the exact pieces appear in the same order. Scattered words can't be glued
-    into a sentence the teacher never said."""
-    pieces = [p for p in ELLIPSIS.split(quote) if _norm(p)]
-    if len(pieces) <= 1:
-        return _verify_one(quote, source, threshold)
-    if len(pieces) > 3 or any(len(_norm(p).split()) < 2 for p in pieces):
-        return False
-    s, pos = _norm(source), 0
-    for p in pieces:
-        if not _verify_one(p, source, threshold):
-            return False
-        i = s.find(_norm(p))
-        if i != -1:  # exact piece: must come after the previous exact piece
-            if i < pos:
-                return False
-            pos = i + len(_norm(p))
-    return True
-
-
-def _verify_one(quote: str, source: str, threshold: float = 0.85) -> bool:
-    """True if `quote` really appears in `source` (ignoring case/punctuation,
-    tolerating tiny copy differences). This is what stops the examiner model
-    from inventing evidence the teacher never said."""
-    q, s = _norm(quote), _norm(source)
-    # Short formulas like "V = IR" ("v ir") are real evidence; a single short word is not.
-    if not s or len(q) < 4 or (len(q) < 6 and len(q.split()) < 2):
-        return False
-    if q in s:
-        return True
-    # Fuzzy: compare the quote against every same-length window of the source words.
-    words, n = s.split(), len(q.split())
-    for size in {max(1, n - 1), n, n + 1}:
-        for i in range(0, max(1, len(words) - size + 1)):
-            window = " ".join(words[i:i + size])
-            if SequenceMatcher(None, window, q, autojunk=False).ratio() >= threshold:
-                return True
-    return False
+def _key(text: str) -> str:
+    return " ".join(t[0] for t in tokens(text))
 
 
 def apply_evaluation(session: Session, result: dict) -> list[tuple[str, str, str]]:
-    """Merge the examiner's JSON into the session. A status only changes when the
-    supporting quote is verified against what the teacher actually wrote."""
-    teacher = session.teacher_text()
-    items = result.get("concepts", []) if isinstance(result, dict) else []
+    """Merge the examiner's JSON into the session. The examiner only makes suggestions;
+    these rules decide what counts:
+
+    1. No quote found in the learner's own messages, no change.
+    2. Marks are never taken away because the examiner forgot something.
+    3. A mistake is only fixed, and a good mark only undone, by something in the NEWEST
+       message. Old sentences can't flip a mark back and forth.
+    4. One sentence can make one idea "clear". Reused for another idea it earns half at most.
+    """
+    messages = session.lesson_messages()
+    newest = len(messages) - 1
+    items = result.get("concepts") if isinstance(result, dict) else None
     changes: list[tuple[str, str, str]] = []
-    for item in items:
+    for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
             continue
         concept = session.concept(str(item.get("id", "")).strip())
         if concept is None:
             continue
-        status = str(item.get("status", "")).strip().lower()
-        if status not in STATUSES or status == concept.status:
+        old, status = concept.status, str(item.get("status", "")).strip().lower()
+        if status not in STATUSES or status in (old, "not_covered") or (old, status) == ("clear", "partial"):
             continue
-        if status == "not_covered":
-            continue  # never take credit away because the model forgot something
-        if concept.status == "clear" and status == "partial":
-            continue  # ignore noisy downgrades; only a verified misconception can undo "clear"
-        evidence = " ".join(str(item.get("evidence", "")).split())
-        if not verify_quote(evidence, teacher):
+        hit = locate(_clean(item.get("evidence")), messages)
+        if hit is None:
             session.rejected += 1
             continue
+        where, own_words = hit
+        fixing = old == "misconception"
+        undoing = status == "misconception" and old != "not_covered"
+        if (fixing or undoing) and where != newest:
+            continue
+        if status == "clear" and any(c is not concept and c.status == "clear" and same_sentence(c.evidence, own_words)
+                                     for c in session.concepts):
+            if old == "partial":
+                continue
+            status = "partial"
         session.verified += 1
-        old = concept.status
         concept.status = status
-        concept.evidence = evidence
-        concept.note = " ".join(str(item.get("note", "")).split())[:160]
+        concept.evidence = own_words
+        concept.note = _clean(item.get("note"), 160)
         changes.append((concept.id, old, status))
     session.last_changes = changes
     apply_bonus(session, result)
@@ -178,38 +167,34 @@ MAX_BONUS = 5
 
 def apply_bonus(session: Session, result: dict) -> list[dict]:
     """Extra credit for correct ideas that are not on the marking scheme. Same rule as
-    everything else: it only counts if the quote is really in what the teacher wrote.
-    Bonus is shown to the learner but never changes the score."""
-    items = result.get("bonus", []) if isinstance(result, dict) else []
-    teacher = session.teacher_text()
-    # A sentence already used as evidence for a scheme idea is not "extra" credit.
-    concept_quotes = [_norm(c.evidence) for c in session.concepts if c.evidence]
-    if isinstance(result, dict):
-        concept_quotes += [_norm(str(i.get("evidence", ""))) for i in result.get("concepts", [])
-                           if isinstance(i, dict) and i.get("evidence")]
+    everything else: it only counts if the learner really wrote it. Shown to the learner,
+    but it never changes the score."""
+    items = result.get("bonus") if isinstance(result, dict) else None
+    messages = session.lesson_messages()
+    used = [c.evidence for c in session.concepts if c.evidence] + [b["evidence"] for b in session.bonus]
+    seen = {_key(b["insight"]) for b in session.bonus}
+    names = [k for k in (_key(c.name) for c in session.concepts) if len(k.split()) >= 2]
     added = []
-    seen = {_norm(b["insight"]) for b in session.bonus}
-    seen_quotes = [_norm(b["evidence"]) for b in session.bonus]
     for item in items if isinstance(items, list) else []:
-        if len(session.bonus) >= MAX_BONUS or not isinstance(item, dict):
+        if len(session.bonus) >= MAX_BONUS:
             break
-        insight = " ".join(str(item.get("insight", "")).split())[:90]
-        evidence = " ".join(str(item.get("evidence", "")).split())
-        if not insight or _norm(insight) in seen:
+        if not isinstance(item, dict):
             continue
-        if any(len(_norm(c.name).split()) >= 2 and _norm(c.name) in _norm(insight) for c in session.concepts):
-            continue  # it's an idea already on the scheme, not extra credit
-        q = _norm(evidence)
-        if q and any(q in old or old in q for old in seen_quotes + concept_quotes if old):
-            continue  # same sentence already earned extra credit; don't count it twice
-        if not verify_quote(evidence, teacher):
+        insight = _clean(item.get("insight"), 90)
+        key = _key(insight)
+        if not key or key in seen or any(n in key for n in names):
+            continue  # nothing new, or it's already on the scheme
+        hit = locate(_clean(item.get("evidence")), messages)
+        if hit is None:
             session.rejected += 1
             continue
+        if any(same_sentence(hit[1], u) for u in used):
+            continue  # that sentence has already earned something
         session.verified += 1
-        entry = {"insight": insight, "evidence": evidence}
+        entry = {"insight": insight, "evidence": hit[1]}
         session.bonus.append(entry)
-        seen.add(_norm(insight))
-        seen_quotes.append(q)
+        seen.add(key)
+        used.append(hit[1])
         added.append(entry)
     return added
 

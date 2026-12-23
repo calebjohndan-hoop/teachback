@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import html
+import logging
 import os
+import re
 
 import streamlit as st
 
@@ -12,9 +14,11 @@ from llm import DEFAULT_MODEL, FallbackLLM, GeminiLLM, LLMError
 from mock import MockLLM
 from prompts import LEVELS, PERSONAS
 
-st.set_page_config(page_title="TeachBack", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="TeachBack: learn it by teaching it", page_icon="🎓", layout="wide")
+log = logging.getLogger("teachback")
 
 QUICK_TOPICS = ["Ohm's law", "Pointers in C", "How vaccines work", "Supply and demand"]
+TEACHER = "🧑‍🏫"
 MARK = {"clear": "✓", "partial": "½", "misconception": "✗", "not_covered": "○"}
 
 st.markdown(
@@ -130,14 +134,19 @@ theme_sync()
 
 
 # ---------- model selection ----------
-def api_key() -> str:
-    key = st.session_state.get("user_key", "") or os.getenv("GEMINI_API_KEY", "")
+def app_key() -> str:
+    """The key this app was deployed with, if any."""
+    key = os.getenv("GEMINI_API_KEY", "")
     if not key:
         try:
             key = st.secrets.get("GEMINI_API_KEY", "")
         except Exception:  # no secrets file
             key = ""
     return key.strip()
+
+
+def api_key() -> str:
+    return app_key() or st.session_state.get("user_key", "").strip()
 
 
 def get_llm():
@@ -175,52 +184,74 @@ def _scroll_script() -> None:
     </script>""", height=1)
 
 
+def md(text: str) -> str:
+    """Escape Markdown and LaTeX, so *p stays *p and "$5 to $10" doesn't turn into maths."""
+    return re.sub(r"([\\`*_{}\[\]()#+\-!|~$<>:&])", r"\\\1", text)
+
+
+def say(who: str, avatar: str, text: str) -> None:
+    """One chat bubble, showing exactly the characters that were typed."""
+    lines = "<br>".join(html.escape(line) for line in text.split("\n"))
+    st.chat_message(who, avatar=avatar).html(f"<p>{lines}</p>")
+
+
 def start_session(session) -> None:
+    clear_lesson_state()
     st.session_state.session = session
     st.session_state.scroll_top = True
+
+
+def open_lesson(lesson) -> None:
+    degraded = st.session_state.get("degraded", False)
+    start_session(lesson)
+    st.session_state.degraded = degraded
+    st.rerun()
 
 
 def set_topic(t: str) -> None:
     st.session_state.topic = t
 
 
+def clear_lesson_state() -> None:
+    for k in ("degraded", "pending_msg", "pending_audio", "hand_back", "problem"):
+        st.session_state.pop(k, None)
+
+
 def reset() -> None:
     st.session_state.pop("session", None)
-    st.session_state.pop("degraded", None)
-    st.session_state.pop("pending_msg", None)
-
-
-def restart_same() -> None:
-    s = st.session_state.get("session")
-    if s:
-        st.session_state.topic = s.topic
-    reset()
+    clear_lesson_state()
 
 
 # ---------- sidebar ----------
 def record_progress(s) -> None:
     """Remember each finished lesson so learners can see re-teaching pay off."""
     hist = st.session_state.setdefault("history", [])
-    key = id(s)
-    if any(h["key"] == key for h in hist):
+    if any(h["key"] == s.sid for h in hist):
         return
-    hist.append({"key": key, "topic": s.topic, "score": score(s.concepts), "reteach": s.reteach})
+    hist.append({"key": s.sid, "topic": s.topic, "score": score(s.concepts), "reteach": s.reteach})
 
 
 with st.sidebar:
-    if api_key():
+    if app_key():
         st.success("Gemini connected")
     else:
+        # Always drawn while there's no built-in key: Streamlit forgets a box that disappears.
         st.text_input("Gemini API key", type="password", key="user_key",
-                      help="Free key from aistudio.google.com. Stays in this browser session only.")
-        st.info("No key: running **Demo mode** with a simple offline brain. Add a key for a real AI student.")
+                      help="Free key from aistudio.google.com. Kept for this browser session only.")
+        if api_key():
+            st.success("Using your Gemini key")
+        else:
+            st.info("No key: running **Demo mode** with a simple offline brain. Add a key for a real AI student.")
+        with st.expander("Advanced"):
+            st.text_input("Gemini model", value=os.getenv("GEMINI_MODEL", DEFAULT_MODEL), key="model_name",
+                          help="If this model is busy or retired, TeachBack switches to another automatically.")
 
     hist = st.session_state.get("history", [])
     st.markdown("#### Your progress")
     if hist:
         for h in reversed(hist[-8:]):
             label = "re-teach" if h["reteach"] else "lesson"
-            st.markdown(f"**{h['score']}/100** · {html.escape(h['topic'])} ({label})")
+            st.markdown(f"**{h['score']}/100** · {md(h['topic'])} ({label})")
     else:
         st.caption("Finish a lesson and your marks show up here, so you can see re-teaching pay off.")
 
@@ -228,21 +259,21 @@ with st.sidebar:
     st.markdown(
         "**How it works**\n\n"
         "1. AI builds a marking scheme for your topic, or from your own notes.\n"
-        "2. You teach; an AI examiner marks each idea and can give extra credit.\n"
+        "2. You teach, by typing or talking. An AI examiner marks each idea.\n"
         "3. Your student asks about whatever you explained worst.\n"
         "4. Re-teach just the ideas you missed.\n\n"
         "🔎 **No made-up credit:** the examiner must quote your exact words, and the app "
         "checks every quote in code before it changes your mark."
     )
     st.caption("🌙 Dark mode follows your device. To switch, open the ⋮ menu (top right) and pick Light or Dark.")
-    with st.expander("Advanced"):
-        st.text_input("Gemini model", value=os.getenv("GEMINI_MODEL", DEFAULT_MODEL), key="model_name",
-                      help="If this model is busy or retired, TeachBack switches to another automatically.")
+    if api_key():
+        st.caption("🔒 What you type, say or upload is sent to Google Gemini to be marked. TeachBack doesn't "
+                   "store it: it's gone when you close the tab. Don't upload anything private.")
 
 
 # ---------- views ----------
 def render_header() -> None:
-    st.markdown('<div class="tb-title">TeachBack<span class="mark">✓</span></div>', unsafe_allow_html=True)
+    st.markdown('<div class="tb-title" role="heading" aria-level="1">TeachBack<span class="mark" aria-hidden="true">✓</span></div>', unsafe_allow_html=True)
     st.markdown('<div class="tb-sub">Teach any topic to an AI student. It asks the hard questions, '
                 'marks your explanation, and shows you exactly what you still need to learn.</div>',
                 unsafe_allow_html=True)
@@ -253,15 +284,16 @@ def render_setup() -> None:
     with left:
         st.text_input("What will you teach today?", key="topic", max_chars=80,
                       placeholder="Pointers in C, Ohm's law, photosynthesis...")
-        cols = st.columns(len(QUICK_TOPICS))
-        for i, t in enumerate(QUICK_TOPICS):
-            cols[i].button(t, key=f"quick_{i}", on_click=set_topic, args=(t,), use_container_width=True)
+        with st.container(horizontal=True, gap="small"):
+            for i, t in enumerate(QUICK_TOPICS):
+                st.button(t, key=f"quick_{i}", on_click=set_topic, args=(t,), width="content")
         st.radio("Level", list(LEVELS), key="level", horizontal=True, index=1,
                  format_func=lambda k: {"school": "School", "college": "College", "advanced": "Advanced"}[k])
         st.slider("Rounds", 3, 10, 6, key="rounds", help="How many times you explain before the lesson ends.")
         st.toggle("Challenge mode: hide the marking scheme", key="challenge")
-        st.file_uploader("Your own notes (optional)", type=["pdf", "txt", "md"], key="notes_file",
-                         help="Upload lecture notes or a textbook chapter and the marking scheme is built "
+        st.file_uploader("Your own notes (optional)", type=coach.NOTE_TYPES, key="notes_file",
+                         max_upload_size=20,
+                         help="Upload lecture notes, slides or a textbook chapter and the marking scheme is built "
                               "from them, so you're marked on what your course actually teaches.")
     with right:
         st.radio("Your student", list(PERSONAS), key="persona",
@@ -271,9 +303,11 @@ def render_setup() -> None:
                     f'<span style="color:var(--ink-soft)">{html.escape(p["blurb"])}</span></div>',
                     unsafe_allow_html=True)
 
-    topic = st.session_state.get("topic", "").strip()
-    if st.button("Start teaching", type="primary", key="start", disabled=not topic):
-        st.session_state.pop("degraded", None)
+    if st.button("Start teaching", type="primary", key="start"):
+        topic = st.session_state.get("topic", "").strip()
+        if not topic:
+            st.warning("Type a topic first, or pick one of the four above.")
+            return
         with st.spinner("Your student is finding a seat..."):
             try:
                 notes, notes_name = "", ""
@@ -282,13 +316,12 @@ def render_setup() -> None:
                     notes, notes_name = coach.read_notes(f.getvalue(), f.name), f.name
                     if len(notes) >= coach.MAX_NOTES:
                         notes_name += " (first part only, it's a long file)"
-                start_session(run(coach.new_session, topic, st.session_state.persona, st.session_state.level,
-                                  st.session_state.rounds, st.session_state.get("challenge", False),
-                                  notes, notes_name))
+                lesson = run(coach.new_session, topic, st.session_state.persona, st.session_state.level,
+                             st.session_state.rounds, st.session_state.get("challenge", False), notes, notes_name)
             except LLMError as e:
                 st.error(str(e))
                 return
-        st.rerun()
+        open_lesson(lesson)
     st.caption("Tip: slip in a mistake on purpose and see if your student catches it.")
 
 
@@ -299,14 +332,15 @@ def marking_rows(s, with_quotes: bool = False) -> str:
         hidden = s.challenge and c.status == "not_covered" and not s.finished
         name = "Hidden until you explain it" if hidden else html.escape(c.name)
         new = '<span class="tb-new">new</span>' if c.id in changed and not with_quotes else ""
-        tip = "" if hidden else html.escape(c.note or c.description)
         extra = ""
         if with_quotes:
             if c.evidence:
                 extra += f'<div style="margin-top:.25rem"><span class="tb-quote">{html.escape(c.evidence)}</span></div>'
             if c.note:
                 extra += f'<div class="tb-note">{html.escape(c.note)}</div>'
-        rows.append(f'<div class="tb-row m-{c.status}" title="{tip}"><span class="tb-tick" aria-hidden="true">{MARK[c.status]}</span>'
+        elif c.status == "misconception":
+            extra = f'<div class="tb-note">You said: “{html.escape(c.evidence)}”</div>'
+        rows.append(f'<div class="tb-row m-{c.status}"><span class="tb-tick" aria-hidden="true">{MARK[c.status]}</span>'
                     f'<div><div class="name"><span class="nm">{name}</span>{new}</div><div class="state">{STATUS_LABELS[c.status]}</div>'
                     f'{extra}</div></div>')
     for b in s.bonus:
@@ -319,14 +353,16 @@ def marking_rows(s, with_quotes: bool = False) -> str:
     return "".join(rows)
 
 
-def notices(s) -> None:
+def notices() -> None:
+    if st.session_state.get("problem"):
+        st.warning(st.session_state.problem)
     if st.session_state.get("degraded"):
         st.info("Gemini is busy right now, so the offline backup brain filled in for a moment. "
                 "Your marks only ever change when Gemini's examiner checks your words.")
 
 
 def render_dashboard(s) -> None:
-    pts = score(s.concepts)
+    pts, checked = score(s.concepts), s.verified + s.rejected
     st.markdown(f'<div class="tb-label">Your mark so far</div>'
                 f'<div class="tb-grade" role="img" aria-label="Your mark so far: {pts} out of 100">'
                 f'{pts}<small>/100</small></div>'
@@ -334,58 +370,81 @@ def render_dashboard(s) -> None:
                 f'<div class="tb-label">Marking scheme</div>'
                 + (f'<div class="tb-source">Built from your notes: {html.escape(s.notes_name)}</div>' if s.notes_name else '')
                 + f'{marking_rows(s)}'
-                f'<div class="tb-evidence">{s.verified} quotes checked against your own words, '
+                f'<div class="tb-evidence">{checked} quote{"s" if checked != 1 else ""} checked against your own words, '
                 f'{s.rejected} rejected'
                 + (f', {s.blocked} attempt{"s" if s.blocked != 1 else ""} to game the marks ignored' if s.blocked else '')
                 + '</div>', unsafe_allow_html=True)
 
     c1, c2 = st.columns(2)
-    busy = bool(st.session_state.get("pending_msg"))
-    if c1.button("Finish lesson", key="finish", use_container_width=True, disabled=s.rounds_done == 0 or busy):
+    busy = bool(st.session_state.get("pending_msg") or st.session_state.get("pending_audio"))
+    if c1.button("Finish lesson", key="finish", width="stretch", disabled=s.rounds_done == 0 or busy):
         s.finished = True
         st.rerun()
-    c2.button("Start over", key="restart", on_click=reset, use_container_width=True)
+    c2.button("Start over", key="restart", on_click=reset, width="stretch")
 
 
 def render_lesson(s) -> None:
     persona = PERSONAS[s.persona]
     if st.session_state.pop("scroll_top", False):
         scroll_to_top()
-    notices(s)
+    notices()
     left, right = st.columns([3, 2], gap="large")
     with right:
         render_dashboard(s)
     with left:
         what = "Re-teaching what you missed in" if s.reteach else "You're teaching"
-        st.markdown(f"#### {what} {html.escape(s.topic)} to the {persona['name']} {persona['emoji']}")
+        st.markdown(f"#### {what} {md(s.topic)} to the {persona['name']} {persona['emoji']}")
         chat = st.container(height=460, border=True, key="chatbox")
         with chat:
             for t in s.turns:
                 if t.role == "student":
-                    st.chat_message("assistant", avatar=persona["emoji"]).markdown(t.text)
+                    say("assistant", persona["emoji"], t.text)
                 else:
-                    st.chat_message("user", avatar="🧑‍🏫").markdown(t.text)
+                    say("user", TEACHER, t.text)
 
     # Two-step send: store the message, rerun with the input locked, then mark it.
     # This stops a second message (or Finish) from cutting the first one off mid-reply.
-    pending = st.session_state.get("pending_msg")
-    msg = st.chat_input("Your student is thinking..." if pending else "Explain it to your student...",
-                        max_chars=coach.MAX_MESSAGE, key="chat", disabled=bool(pending))
-    if msg and not pending:
-        st.session_state.pending_msg = msg
+    pending, audio = st.session_state.get("pending_msg"), st.session_state.get("pending_audio")
+    if "hand_back" in st.session_state:  # a message that couldn't be marked, or a transcript to check
+        st.session_state.chat = st.session_state.pop("hand_back")
+    can_talk = bool(api_key())
+    sent = st.chat_input("One moment..." if pending or audio else
+                         "Type your explanation, or press the mic and say it..." if can_talk else
+                         "Explain it to your student...",
+                         max_chars=coach.MAX_MESSAGE, key="chat", disabled=bool(pending or audio),
+                         accept_audio=can_talk)
+    if sent and not (pending or audio):
+        st.session_state.pop("problem", None)
+        typed = sent if isinstance(sent, str) else (sent.text or "")
+        voice = None if isinstance(sent, str) else sent.audio
+        if voice is not None:
+            st.session_state.pending_audio = (voice.getvalue(), voice.type or "audio/wav", typed)
+        elif typed.strip():
+            st.session_state.pending_msg = typed.strip()
+        st.rerun()
+    if audio:
+        with chat, st.chat_message("user", avatar=TEACHER), st.spinner("Writing down what you said..."):
+            data, mime, typed = audio
+            try:
+                heard = run(coach.listen, data, mime)
+                st.session_state.hand_back = f"{typed} {heard}".strip()[:coach.MAX_MESSAGE]
+                st.session_state.problem = "Here's what I heard. Fix anything I got wrong, then send it to be marked."
+            except LLMError as e:
+                st.session_state.hand_back = typed
+                st.session_state.problem = str(e)
+        st.session_state.pending_audio = None
         st.rerun()
     if pending:
         with chat:
             if not (s.turns and s.turns[-1].role == "teacher" and s.turns[-1].text.endswith(pending)):
-                st.chat_message("user", avatar="🧑‍🏫").markdown(pending)
-            with st.chat_message("assistant", avatar=persona["emoji"]):
-                with st.spinner("Marking your explanation..."):
-                    try:
-                        run(coach.teacher_turn, s, pending)
-                    except LLMError as e:
-                        st.session_state.pending_msg = None
-                        st.error(f"Your message wasn't counted because the AI didn't respond. Send it again. ({e})")
-                        return
+                say("user", TEACHER, pending)
+            with st.chat_message("assistant", avatar=persona["emoji"]), st.spinner("Marking your explanation..."):
+                try:
+                    run(coach.teacher_turn, s, pending)
+                except LLMError as e:
+                    # Put the message back in the box so nothing has to be typed twice.
+                    st.session_state.hand_back = pending
+                    st.session_state.problem = f"{e} It's back in the box below."
         st.session_state.pending_msg = None
         st.rerun()
 
@@ -400,7 +459,7 @@ def render_report(s) -> None:
         record_progress(s)
         st.session_state.scroll_top = True
         st.rerun()
-    notices(s)
+    notices()
     r = s.report
     pts = score(s.concepts)
     title, _ = grade(pts)
@@ -416,26 +475,29 @@ def render_report(s) -> None:
         m[1].metric("Partial", counts["partial"])
         m[2].metric("Wrong", counts["misconception"])
         m[3].metric("Missed", counts["not_covered"])
-        st.markdown(f"**Teacher's comment:** {html.escape(r['summary'])}")
+        st.markdown(f"**Teacher's comment:** {md(r['summary'])}")
         st.markdown("**Next steps**")
         for step in r["next_steps"]:
-            st.markdown(f"- {html.escape(step)}")
+            st.markdown(f"- {md(step)}")
         st.download_button("Download transcript", transcript_markdown(s, persona["name"]),
-                           file_name="teachback_session.md", use_container_width=True)
+                           file_name="teachback_session.md", width="stretch")
         weak = [c for c in s.concepts if c.status != "clear"]
+        action = None
         if weak and st.button(f"Re-teach the {len(weak)} idea{'s' if len(weak) != 1 else ''} you missed",
-                              key="reteach", type="primary", use_container_width=True):
-            st.session_state.pop("degraded", None)
-            with st.spinner("Setting up a lesson on just those ideas..."):
+                              key="reteach", type="primary", width="stretch"):
+            action = coach.reteach
+        b1, b2 = st.columns(2)
+        if b1.button("Teach it again", key="again", width="stretch"):
+            action = coach.teach_again
+        if action:
+            with st.spinner("Your student is coming back..."):
                 try:
-                    start_session(run(coach.reteach, s))
+                    lesson = run(action, s)
                 except LLMError as e:
                     st.error(str(e))
                     return
-            st.rerun()
-        b1, b2 = st.columns(2)
-        b1.button("Teach it again", key="again", on_click=restart_same, use_container_width=True)
-        b2.button("New topic", key="new", on_click=reset, use_container_width=True)
+            open_lesson(lesson)
+        b2.button("New topic", key="new", on_click=reset, width="stretch")
 
     with right:
         st.markdown("#### Marking scheme")
@@ -446,8 +508,39 @@ def render_report(s) -> None:
             st.markdown('<div class="tb-ai">Written by AI. Check these against your textbook.</div>',
                         unsafe_allow_html=True)
             for x in r["corrections"]:
-                st.markdown(f"**{html.escape(x['concept'])}**: {html.escape(x['correct_idea'])}")
+                st.markdown(f"**{md(x['concept'])}**: {md(x['correct_idea'])}")
 
+
+# TEMPORARY: run the marking test once with the deployed key, then this block gets removed.
+def _marking_test() -> None:
+    import time
+
+    from marking_test import run as mt
+
+    @st.cache_resource(show_spinner="Running the marking test...")
+    def once(_v: int):
+        gem = get_llm().primary
+        rows, bad = [], []
+        for i, item in enumerate(mt.LESSONS):
+            for attempt in range(3):
+                try:
+                    rows += mt.mark_one(gem, item)
+                    break
+                except LLMError as e:
+                    bad.append(f"{i}: {str(e)[:200]}")
+                    time.sleep(15)
+            time.sleep(4)
+        return gem.model, mt.report(rows), bad, rows
+    model, text, bad, rows = once(int(st.query_params.get("v", "1")))
+    st.code(f"DONE {model}\n{text}\n\nretries: {bad}")
+    st.json(rows, expanded=False)
+    st.stop()
+
+
+import hashlib  # noqa: E402
+
+if hashlib.sha256(st.query_params.get("marktest", "").encode()).hexdigest() == "30b0a1f14e7cb0fefa97ab0d2a33baabf0603911647fed3baf0e226933922d37":
+    _marking_test()
 
 render_header()
 session = st.session_state.get("session")

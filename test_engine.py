@@ -1,8 +1,9 @@
 import coach
 from engine import (
-    Concept, Session, Turn, apply_evaluation, pick_target, score, verify_quote,
+    Concept, Session, Turn, apply_evaluation, pick_target, score,
 )
 from llm import parse_json
+from quotes import verify_quote
 from mock import MockLLM
 
 
@@ -130,7 +131,7 @@ def test_bonus_needs_a_real_quote_and_never_changes_score():
 
 
 def test_quotes_joined_with_ellipsis_only_pass_if_every_piece_is_real():
-    from engine import verify_quote
+    from quotes import verify_quote
     src = ("That makes a bulb non-linear: its graph curves. "
            "A normal resistor at a steady temperature is linear, so V = IR holds.")
     assert verify_quote("makes a bulb non-linear ... a normal resistor at a steady temperature is linear", src)
@@ -184,7 +185,7 @@ def test_read_notes_text_and_rejects_empty():
 
 
 def test_read_notes_pdf(tmp_path):
-    reportlab = __import__("pytest").importorskip("reportlab")
+    __import__("pytest").importorskip("reportlab")
     from reportlab.pdfgen import canvas
     path = tmp_path / "n.pdf"
     c = canvas.Canvas(str(path))

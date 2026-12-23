@@ -134,7 +134,7 @@ class MockLLM:
         weak = [c for c in ctx.get("concepts", []) if c["status"] != "clear"]
         return {
             "summary": f"You covered {len(ctx.get('concepts', [])) - len(weak)} of {len(ctx.get('concepts', []))} key ideas. "
-                       "(Offline demo mode: add a Gemini key for a real AI debrief.)",
+                       "(Written by the offline backup, so this comment is basic.)",
             "corrections": [{"concept": c["name"], "correct_idea": c["description"]} for c in weak],
             "next_steps": ["Re-teach the weakest concept using a real-life example.",
                            "Try again with the Skeptical Professor for tougher questions."],

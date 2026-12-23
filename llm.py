@@ -11,8 +11,10 @@ log = logging.getLogger("teachback")
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"  # fast; falls back automatically if retired or busy
 
-_RESOLVED: dict[str, str] = {}  # wanted model -> model that actually worked
-_AVAILABLE: list[str] | None = None
+_RESOLVED: dict[str, tuple[str, float]] = {}  # wanted model -> (stand-in that worked, when)
+STAND_IN_SECONDS = 600  # after this, try the wanted model again
+_AVAILABLE: list[str] = []
+TIME_BUDGET = 40  # seconds: stop trying more models after this, so nobody stares at a spinner
 RETRYABLE = ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED", "500", "503", "UNAVAILABLE",
              "504", "DEADLINE", "timed out", "Timeout", "timeout")
 
@@ -34,22 +36,27 @@ def parse_json(text: str) -> dict:
         raise
 
 
-def _version(name: str) -> float:
-    m = re.search(r"gemini-(\d+(?:\.\d+)?)", name)
-    return float(m.group(1)) if m else 0.0
+def _version(name: str) -> tuple[int, ...]:
+    m = re.search(r"gemini-(\d+(?:\.\d+)*)", name)
+    return tuple(int(x) for x in m.group(1).split(".")) if m else (0,)
+
+
+SKIP = ("image", "tts", "audio", "live", "embedding", "thinking", "8b")
+
+
+def usable_flash(available: list[str]) -> list[str]:
+    """General-purpose Flash models, best first. Lite models answer in about a second and are
+    rarely overloaded, so they come first; then newest; then stable over preview."""
+    flash = [n for n in available if "flash" in n and not any(s in n for s in SKIP)]
+    return sorted(flash, key=lambda n: ("lite" in n, _version(n), "preview" not in n and "exp" not in n), reverse=True)
 
 
 def pick_model(available: list[str], wanted: str) -> str:
-    """Use the requested model if it exists, else the newest general-purpose Flash."""
+    """Use the requested model if it exists, else the best general-purpose Flash."""
     if wanted in available:
         return wanted
-    skip = ("image", "tts", "audio", "live", "embedding", "thinking", "8b")
-    flash = [n for n in available if "flash" in n and not any(s in n for s in skip)]
-    if not flash:
-        return wanted
-    # Lite models answer in about a second and are rarely overloaded, so prefer them.
-    flash.sort(key=lambda n: ("lite" in n, _version(n), "preview" not in n and "exp" not in n), reverse=True)
-    return flash[0]
+    flash = usable_flash(available)
+    return flash[0] if flash else wanted
 
 
 class GeminiLLM:
@@ -60,13 +67,14 @@ class GeminiLLM:
         self._types = types
         self._client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=15_000))
         wanted = model or DEFAULT_MODEL
-        self.model = _RESOLVED.get(wanted, wanted)
+        stand_in, since = _RESOLVED.get(wanted, (wanted, 0.0))
+        self.model = stand_in if time.time() - since < STAND_IN_SECONDS else wanted
         self._wanted = wanted
         self._no_thinking_cfg = False
 
     def _available(self) -> list[str]:
         global _AVAILABLE
-        if _AVAILABLE is None:
+        if not _AVAILABLE:  # an empty list means the lookup failed: ask again next time
             names = []
             try:
                 for m in self._client.models.list(config={"page_size": 100}):
@@ -80,14 +88,10 @@ class GeminiLLM:
         return _AVAILABLE
 
     def _candidates(self) -> list[str]:
-        """Current model first, then other usable Flash models, newest first."""
+        """Current model first, then other usable Flash models."""
         names = self._available()
         first = pick_model(names, self.model) if names else self.model
-        skip = ("image", "tts", "audio", "live", "embedding", "8b")
-        others = [n for n in names if "flash" in n and not any(s in n for s in skip) and n != first]
-        # Lite models are faster and usually less overloaded, so they are tried first.
-        others.sort(key=lambda n: ("lite" in n, _version(n), "preview" not in n and "exp" not in n), reverse=True)
-        return [first] + others[:4]
+        return [first] + [n for n in usable_flash(names) if n != first][:4]
 
     def _thinking(self):
         """Keep reasoning short: TeachBack needs quick, simple replies."""
@@ -96,7 +100,7 @@ class GeminiLLM:
         lvl = "MINIMAL" if "MINIMAL" in self._types.ThinkingLevel.__members__ else "LOW"
         return self._types.ThinkingConfig(thinking_level=lvl)
 
-    def _once(self, model: str, system: str, prompt: str, temperature: float, as_json: bool) -> str:
+    def _once(self, model: str, system: str, prompt, temperature: float, as_json: bool) -> str:
         config = self._types.GenerateContentConfig(
             system_instruction=system,
             temperature=temperature,
@@ -112,11 +116,12 @@ class GeminiLLM:
                 return self._client.models.generate_content(model=model, contents=prompt, config=config).text or ""
             raise
 
-    def _call(self, system: str, prompt: str, temperature: float, as_json: bool) -> str:
+    def _call(self, system: str, prompt, temperature: float, as_json: bool) -> str:
         """Try the current model; if it is missing, overloaded or too slow, fall back."""
         tried: list[str] = []
         last: Exception | None = None
         try_list = [self.model]
+        started = time.time()
         while try_list:
             model = try_list.pop(0)
             if model in tried:
@@ -127,13 +132,15 @@ class GeminiLLM:
                 out = self._once(model, system, prompt, temperature, as_json)
                 log.warning("gemini %s ok in %.1fs", model, time.time() - t0)
                 if model != self.model:
-                    self.model = _RESOLVED[self._wanted] = model
+                    self.model = model
+                    _RESOLVED[self._wanted] = (model, time.time())
                 return out
             except Exception as e:  # noqa: BLE001
                 msg = str(e)
                 log.warning("gemini %s failed after %.1fs: %s", model, time.time() - t0, msg[:200])
                 last = e
-                if not any(s in msg for s in RETRYABLE) or len(tried) >= 5:
+                if not any(s in msg for s in RETRYABLE) or len(tried) >= 5 \
+                        or time.time() - started > TIME_BUDGET:
                     break
                 if len(tried) == 1:
                     try_list = [m for m in self._candidates() if m not in tried]
@@ -164,6 +171,14 @@ class GeminiLLM:
             raise LLMError(f"Gemini returned an empty reply on '{task}'")
         return out
 
+    def transcribe(self, audio: bytes, mime: str, instruction: str) -> str:
+        """Speech to text, so learners can teach out loud."""
+        part = self._types.Part.from_bytes(data=audio, mime_type=mime)
+        try:
+            return self._call(instruction, [part, "Transcribe this recording."], 0.0, False).strip()
+        except Exception as e:  # noqa: BLE001
+            raise LLMError("Couldn't turn that recording into text just now. Try again, or type it instead.") from e
+
 
 class FallbackLLM:
     """Use Gemini, but if every Gemini model is down or rate-limited, switch to the offline
@@ -191,6 +206,10 @@ class FallbackLLM:
                     log.warning("examiner unavailable, message not marked: %s", str(e2)[:120])
                     raise LLMError("Gemini's examiner is busy, so this message wasn't marked. "
                                    "Send it again in a few seconds.") from e2
+            if task == "concept_map" and (context or {}).get("has_notes"):
+                # The backup can't read notes, and pretending it did would be a lie.
+                raise LLMError("Gemini is busy, so your notes couldn't be read just now. "
+                               "Try again in a few seconds.") from e
             log.warning("falling back to offline brain for %s: %s", task, str(e)[:120])
             self.degraded = True
             return self.backup.json(task, system, prompt, context=context, temperature=temperature)
@@ -202,3 +221,6 @@ class FallbackLLM:
             log.warning("falling back to offline brain for %s: %s", task, str(e)[:120])
             self.degraded = True
             return self.backup.text(task, system, prompt, context=context, temperature=temperature)
+
+    def transcribe(self, audio: bytes, mime: str, instruction: str) -> str:
+        return self.primary.transcribe(audio, mime, instruction)
