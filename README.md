@@ -8,7 +8,7 @@
 
 You are the teacher. An AI student (a curious kid, a skeptical professor or a "but why?" classmate) keeps questioning you until the gaps show up. A separate AI examiner marks each idea as you go, and every mark comes with the words you said that earned it.
 
-![Teaching Pointers in C to the Skeptical Professor](docs/2_live_mark_while_teaching.png)
+![Teaching Pointers in C: three ideas marked clear, one mistake caught](docs/2_live_mark_while_teaching.png)
 
 ## Can you trust the marks?
 
@@ -43,11 +43,11 @@ What this doesn't show: I wrote the lessons and the expected marks myself, 48 le
 - **Challenge mode** hides the marking scheme. **Progress** lists the marks from this session.
 - **Light and dark**, following your device.
 
-![Marking scheme built from uploaded lecture notes](docs/5_notes_and_extra_credit.png)
+![A lesson in Tamil, marked against uploaded lecture slides, with a wrong number caught](docs/5_your_notes_any_language.png)
 
-| Picking a student | Mistake caught | Final report |
+| Picking a student | Mistake fixed, cheating refused | Final report |
 | --- | --- | --- |
-| ![](docs/1_pick_topic_and_student.png) | ![](docs/3_misconception_caught.png) | ![](docs/4_final_report.png) |
+| ![](docs/1_pick_topic_and_student.png) | ![](docs/3_mistake_fixed.png) | ![](docs/4_final_report.png) |
 
 ## How it works
 

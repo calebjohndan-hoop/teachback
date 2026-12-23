@@ -97,6 +97,8 @@ html[data-tb-theme="dark"] {
   font-family: 'Atkinson Hyperlegible', system-ui, sans-serif !important; font-size: 1.02rem !important; color: var(--ink);}
 .stButton button {border-radius: 6px;}
 .stApp button:focus-visible, .stApp input:focus-visible, .stApp textarea:focus-visible {outline: 3px solid var(--focus) !important; outline-offset: 2px;}
+[data-testid="stChatInput"] textarea:focus-visible {outline: none !important;}
+[data-testid="stChatInput"]:has(textarea:focus-visible) {outline: 3px solid var(--focus); outline-offset: 2px; border-radius: .6rem;}
 @media (prefers-reduced-motion: reduce) {* {scroll-behavior: auto !important;}}
 @media (max-width: 640px) {.tb-title {font-size: 2.2rem !important;} .tb-grade {font-size: 3.2rem;} .block-container {padding-top: 2.5rem;}}
 </style>
