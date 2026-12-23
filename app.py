@@ -190,8 +190,11 @@ def md(text: str) -> str:
 
 
 def say(who: str, avatar: str, text: str) -> None:
-    """One chat bubble, showing exactly the characters that were typed."""
+    """One chat bubble, showing exactly the characters that were typed. The AI student
+    writes code as `p + 1`, so those backticks become code formatting."""
     lines = "<br>".join(html.escape(line) for line in text.split("\n"))
+    if who == "assistant":
+        lines = re.sub(r"`([^`<]+)`", r"<code>\1</code>", lines)
     st.chat_message(who, avatar=avatar).html(f"<p>{lines}</p>")
 
 
@@ -338,7 +341,7 @@ def marking_rows(s, with_quotes: bool = False) -> str:
                 extra += f'<div style="margin-top:.25rem"><span class="tb-quote">{html.escape(c.evidence)}</span></div>'
             if c.note:
                 extra += f'<div class="tb-note">{html.escape(c.note)}</div>'
-        elif c.status == "misconception":
+        elif c.evidence:
             extra = f'<div class="tb-note">You said: “{html.escape(c.evidence)}”</div>'
         rows.append(f'<div class="tb-row m-{c.status}"><span class="tb-tick" aria-hidden="true">{MARK[c.status]}</span>'
                     f'<div><div class="name"><span class="nm">{name}</span>{new}</div><div class="state">{STATUS_LABELS[c.status]}</div>'
@@ -347,6 +350,8 @@ def marking_rows(s, with_quotes: bool = False) -> str:
         extra = ""
         if with_quotes:
             extra = f'<div style="margin-top:.25rem"><span class="tb-quote">{html.escape(b["evidence"])}</span></div>'
+        else:
+            extra = f'<div class="tb-note">You said: “{html.escape(b["evidence"])}”</div>'
         rows.append(f'<div class="tb-row m-bonus"><span class="tb-tick" aria-hidden="true">+</span><div>'
                     f'<div class="name">{html.escape(b["insight"])}</div><div class="state">Extra credit: '
                     f'a good idea that wasn\'t on the scheme</div>{extra}</div></div>')
@@ -359,6 +364,16 @@ def notices() -> None:
     if st.session_state.get("degraded"):
         st.info("Gemini is busy right now, so the offline backup brain filled in for a moment. "
                 "Your marks only ever change when Gemini's examiner checks your words.")
+
+
+def page_top() -> None:
+    """Scrolling and messages live in one container that is always there. Without it, a message
+    coming or going shifts everything below, and the old page shows under the new one while
+    the AI is thinking."""
+    with st.container():
+        if st.session_state.pop("scroll_top", False):
+            scroll_to_top()
+        notices()
 
 
 def render_dashboard(s) -> None:
@@ -385,9 +400,7 @@ def render_dashboard(s) -> None:
 
 def render_lesson(s) -> None:
     persona = PERSONAS[s.persona]
-    if st.session_state.pop("scroll_top", False):
-        scroll_to_top()
-    notices()
+    page_top()
     left, right = st.columns([3, 2], gap="large")
     with right:
         render_dashboard(s)
@@ -451,15 +464,13 @@ def render_lesson(s) -> None:
 
 def render_report(s) -> None:
     persona = PERSONAS[s.persona]
-    if st.session_state.pop("scroll_top", False):
-        scroll_to_top()
     if s.report is None:
         with st.spinner("Writing your report..."):
             run(coach.finish, s)
         record_progress(s)
         st.session_state.scroll_top = True
         st.rerun()
-    notices()
+    page_top()
     r = s.report
     pts = score(s.concepts)
     title, _ = grade(pts)

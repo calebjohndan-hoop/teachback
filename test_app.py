@@ -125,3 +125,18 @@ def test_voice_comes_back_as_text_to_check(monkeypatch):
     assert "what I heard" in at.warning[0].value
     assert at.session_state["session"].rounds_done == 0        # nothing is marked until you send it
     assert at.session_state["pending_audio"] is None
+
+
+def test_every_mark_shows_the_words_that_earned_it(app):
+    at = start(app)
+    at.chat_input(key="chat").set_value(VOLT).run()
+    marked = [c for c in at.session_state["session"].concepts if c.evidence]
+    page = "".join(m.value for m in at.markdown)
+    assert marked and all(f"You said: “{c.evidence}”" in page for c in marked)
+
+
+def test_the_page_keeps_its_shape_when_messages_come_and_go(app):
+    at = start(app)  # this run also scrolls to the top
+    before = [type(b).__name__ + b.type for b in at.main.children.values()]
+    at.chat_input(key="chat").set_value(VOLT).run()
+    assert [type(b).__name__ + b.type for b in at.main.children.values()] == before

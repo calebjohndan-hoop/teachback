@@ -135,6 +135,26 @@ def _long_enough(q: list[str]) -> bool:
     return (len(q) >= 2 and size >= 3) or (len(q) == 1 and size >= 6)
 
 
+def _own_text(source: str, first: Token, last: Token) -> str:
+    """The learner's text between two words, keeping symbols that belong to it: *p, &x, -5, 50%, (a + i)."""
+    a, b = first[1], last[2]
+    while a and source[a - 1] in "*&-+~!#$@^=\u2212\u00b1":
+        a -= 1
+    # "& gives the address": a lone symbol just before the first word.
+    if a >= 2 and source[a - 1] == " " and source[a - 2] in "*&%" and (a == 2 or source[a - 3] == " "):
+        a -= 2
+    while b < len(source) and source[b] in "%\u00b0\u2032+*":
+        b += 1
+    inside = source[a:b]
+    if inside.count("(") > inside.count(")") and source[b:b + 1] == ")":
+        b += 1
+    if inside.count(")") > inside.count("(") and source[a - 1:a] == "(":
+        a -= 1
+    if inside.count("[") > inside.count("]") and source[b:b + 1] == "]":
+        b += 1
+    return " ".join(source[a:b].split())
+
+
 def find_quote(quote: str, source: str) -> str | None:
     """The learner's own words matching this quote, or None if they never said it."""
     src = tokens(source)
@@ -143,7 +163,7 @@ def find_quote(quote: str, source: str) -> str | None:
         return None
     hit = _find(q, src)
     if hit:
-        return " ".join(source[src[hit[0]][1]:src[hit[1] - 1][2]].split())
+        return _own_text(source, src[hit[0]], src[hit[1] - 1])
     # "first part ... second part": every piece must be real, in order, and more than one word.
     pieces = [[t[0] for t in tokens(p)] for p in ELLIPSIS.split(quote)]
     pieces = [p for p in pieces if p]
@@ -154,7 +174,7 @@ def find_quote(quote: str, source: str) -> str | None:
         hit = _find(p, src, at)
         if not hit:
             return None
-        found.append(" ".join(source[src[hit[0]][1]:src[hit[1] - 1][2]].split()))
+        found.append(_own_text(source, src[hit[0]], src[hit[1] - 1]))
         at = hit[1]
     return " … ".join(found)
 

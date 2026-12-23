@@ -78,3 +78,16 @@ def test_long_lessons_are_checked_quickly():
     t = time.time()
     verify_quote("this sentence is nowhere to be found in the lesson at all", "word salad with the usual filler " * 500)
     assert time.time() - t < 1
+
+
+@pytest.mark.parametrize("quote, source, shown", [
+    ("*p gives you the value 5", "and *p gives you the value 5 stored there", "*p gives you the value 5"),
+    ("& gives the address of x", "then & gives the address of x and", "& gives the address of x"),
+    ("a[i] is the same as *(a + i)", "So a[i] is the same as *(a + i).", "a[i] is the same as *(a + i)"),
+    ("-5 volts at the output", "It gives -5 volts at the output, always", "-5 volts at the output"),
+    ("efficiency is about 50%", "the efficiency is about 50%.", "efficiency is about 50%"),
+    ("current is the flow of charge", "(current is the flow of charge)", "current is the flow of charge"),
+    ("printed using a[10]", "It is printed using a[10].", "printed using a[10]"),
+])
+def test_symbols_stay_attached_to_the_learners_words(quote, source, shown):
+    assert find_quote(quote, source) == shown

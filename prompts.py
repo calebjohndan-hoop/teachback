@@ -153,7 +153,7 @@ def _transcript(session: Session, last: int = 10) -> str:
 FOCUS_TEXT = {
     "opening": "Introduce yourself in character in one short sentence, then ask the teacher to start explaining the topic from the very beginning.",
     "reteach_opening": "This is a second lesson on what the teacher missed last time. In one short sentence say you're still fuzzy on \"{name}\", then ask the teacher to explain it.",
-    "missing": "The teacher has not explained \"{name}\" yet. Steer the conversation toward it naturally with your question.",
+    "missing": "The teacher has not explained \"{name}\" yet. Ask about it simply, as something you've been wondering about. Don't pretend it follows from the last point unless it really does.",
     "vague": "The teacher's explanation of \"{name}\" was vague or incomplete. Ask for more detail, a reason, or an example.",
     "misconception": "Something the teacher said about \"{name}\" doesn't sit right with you: \"{said}\". Act genuinely confused about that exact point so they rethink it. Do NOT correct them or say what the right answer is.",
 }

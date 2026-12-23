@@ -33,7 +33,7 @@ What this does not show: I wrote both the lessons and the expected marks, 31 les
 - **Your own notes:** upload a PDF, Word, PowerPoint or text file and the marking scheme is built from your course.
 - **Any language:** teach in Tamil, Spanish or Hindi and the student answers in the same language.
 - **Re-teach what you missed:** one click starts a new lesson on only the ideas you didn't nail.
-- **Extra credit** for correct ideas that aren't on the scheme.
+- **Extra credit** for correct ideas that aren't on the scheme. It is shown but never changes the mark.
 - **Final report** with your mark, quotes, corrections, next steps and a transcript to download.
 - **Challenge mode** hides the marking scheme. **Progress** lists the marks from this session.
 - **Light and dark**, following your device.
@@ -103,7 +103,7 @@ python -m pip install pytest reportlab
 python -m pytest -q
 ```
 
-127 tests run on every push. They cover the quote check in several languages, the marking rules, attempts to cheat, notes in every format, model switching, what happens when Gemini fails, and a full click-through of the app. They use a fake AI and need no key. The marking test above is separate because it calls the real one.
+136 tests run on every push. They cover the quote check in several languages, the marking rules, attempts to cheat, notes in every format, model switching, what happens when Gemini fails, and a full click-through of the app. They use a fake AI and need no key. The marking test above is separate because it calls the real one.
 
 ## Files
 
