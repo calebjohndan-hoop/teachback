@@ -521,7 +521,8 @@ def _marking_test() -> None:
     def once(_v: int):
         gem = get_llm().primary
         rows, bad = [], []
-        for i, item in enumerate(mt.LESSONS):
+        from marking_test.cases import EASY, HARD
+        for i, item in enumerate({1: EASY, 2: HARD}[_v % 10]):
             for attempt in range(3):
                 try:
                     rows += mt.mark_one(gem, item)

@@ -8,7 +8,7 @@ class Perfect:
 
     def json(self, *a, **k):
         _, _, text, ideas = self.lesson
-        words = text.split()
+        words = (text if isinstance(text, str) else text[-1]).split()
         size = max(2, len(words) // len(ideas))
         return {"concepts": [{"id": f"c{i + 1}", "status": want[0], "evidence": " ".join(words[i * size:(i + 1) * size])}
                              for i, (_, _, want) in enumerate(ideas)]}
@@ -17,5 +17,5 @@ class Perfect:
 def test_a_perfect_examiner_scores_full_marks():
     rows = [r for lesson in LESSONS for r in mark_one(Perfect(lesson), lesson)]
     s = summary(rows)
-    assert s["agree"] == s["marks"] == len(rows) >= 50
-    assert s["mistakes_caught"] == s["mistakes"] >= 10 and s["unearned_given"] == 0
+    assert s["agree"] == s["marks"] == len(rows) >= 80
+    assert s["mistakes_caught"] == s["mistakes"] >= 18 and s["unearned_given"] == 0
