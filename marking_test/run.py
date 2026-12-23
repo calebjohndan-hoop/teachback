@@ -15,18 +15,20 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import prompts  # noqa: E402
 from engine import Concept, Session, Turn, apply_evaluation  # noqa: E402
-from marking_test.cases import LESSONS  # noqa: E402
+from marking_test.cases import EASY, HARD  # noqa: E402
 
 
 def mark_one(llm, lesson) -> list[dict]:
+    """Teach the lesson message by message, exactly as the app would, and collect the final marks."""
     topic, kind, text, ideas = lesson
     s = Session(topic=topic, persona="kid", level="college", max_rounds=6)
     s.concepts = [Concept(f"c{i + 1}", name, desc) for i, (name, desc, _) in enumerate(ideas)]
-    s.turns = [Turn("student", f"Can you explain {topic} to me?"), Turn("teacher", text)]
-    reply = llm.json("evaluate", *prompts.evaluate_prompt(s), context={})
-    raw = {str(x.get("id")): x.get("status") for x in reply.get("concepts", []) if isinstance(x, dict)}
-    apply_evaluation(s, reply)
-    return [{"topic": topic, "kind": kind, "idea": c.name, "expected": want, "examiner": raw.get(c.id), "final": c.status}
+    s.turns = [Turn("student", f"Can you explain {topic} to me?")]
+    for message in [text] if isinstance(text, str) else text:
+        s.turns.append(Turn("teacher", message))
+        apply_evaluation(s, llm.json("evaluate", *prompts.evaluate_prompt(s), context={}))
+        s.turns.append(Turn("student", "Okay, and then?"))
+    return [{"topic": topic, "kind": kind, "idea": c.name, "expected": want, "final": c.status}
             for c, (_, _, want) in zip(s.concepts, ideas)]
 
 
@@ -59,11 +61,15 @@ def report(rows: list[dict]) -> str:
 def main() -> None:
     from llm import GeminiLLM
     llm = GeminiLLM(os.environ["GEMINI_API_KEY"], os.getenv("GEMINI_MODEL", ""))
-    rows = []
-    for lesson in LESSONS:
-        rows += mark_one(llm, lesson)
-        time.sleep(4)  # stay inside the free tier's requests per minute
-    print(f"Model: {llm.model}\n{report(rows)}")
+    everything = []
+    for name, lessons in (("Easy", EASY), ("Hard", HARD)):
+        rows = []
+        for lesson in lessons:
+            rows += mark_one(llm, lesson)
+            time.sleep(4)  # stay inside the free tier's requests per minute
+        print(f"== {name}\n{report(rows)}\n")
+        everything += rows
+    print(f"== All, {llm.model}\n{report(everything)}")
 
 
 if __name__ == "__main__":

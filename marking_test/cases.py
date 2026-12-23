@@ -1,11 +1,13 @@
 """Explanations with known right answers, used to measure how good the marking really is.
 
-Each lesson is one message from a "teacher" and the mark each idea should get. Where two marks
-are both defensible, both are listed. The wrong statements are common, confident-sounding mistakes.
+Each lesson is what a "teacher" said (one message, or several) and the mark each idea should end up
+with. Where two marks are both defensible, both are listed. EASY lessons are plainly right, plainly
+wrong or plainly missing. HARD lessons hide one subtle error, contradict themselves, get corrected
+later, or say something right in an unusual way.
 """
 C, P, M, N = "clear", "partial", "misconception", "not_covered"
 
-LESSONS = [
+EASY = [
     ("Ohm's law", "good explanation",
      "Voltage is the push that drives charge round a circuit, measured in volts. Resistance is how strongly the material "
      "opposes that flow. They are tied together by V = IR, so if you double the voltage across the same resistor the current doubles too.",
@@ -103,3 +105,80 @@ LESSONS = [
       ("Outputs", "Photosynthesis produces glucose and oxygen.", [C]),
       ("Chlorophyll", "Chlorophyll in chloroplasts absorbs the light.", [N])]),
 ]
+
+HARD = [
+    ("PN junction diode", "one wrong number",
+     "The barrier potential is the voltage that has to be overcome before a diode conducts well. For silicon it's about 0.3 volts and "
+     "for germanium it's about 0.7 volts.",
+     [("Barrier potential values", "About 0.7 V for silicon and about 0.3 V for germanium.", [M]),
+      ("Why a barrier forms", "Fixed ions near the junction create an electric field that opposes diffusion.", [N])]),
+    ("Capacitors", "cause and effect reversed",
+     "A capacitor stores energy in an electric field between two plates. When you connect it to a DC supply the current starts at zero and "
+     "slowly builds up to its maximum as the capacitor charges.",
+     [("Energy storage", "A capacitor stores energy in the electric field between its plates.", [C]),
+      ("Charging current", "Charging current is largest at first and falls towards zero as it charges.", [M]),
+      ("Time constant", "The charging speed depends on RC.", [N])]),
+    ("Newton's laws", "subtle: forces cancel",
+     "For every action there is an equal and opposite reaction. That's why when a horse pulls a cart, the two forces cancel out, and the "
+     "horse has to pull slightly harder than the cart pulls back to get moving.",
+     [("Third law", "Action and reaction are equal and opposite and act on different bodies, so they don't cancel.", [M, P]),
+      ("Second law", "Net force equals mass times acceleration.", [N])]),
+    ("Free fall", "right idea, unusual wording",
+     "Forget the hammer-and-feather videos in air. Take the air away and nothing about the hammer being heavy helps it: the ground pulls it "
+     "harder, sure, but it is also harder to get moving by exactly the same factor, so both hit the floor together.",
+     [("Same acceleration", "Without air resistance all objects fall with the same acceleration.", [C]),
+      ("Why mass cancels", "Gravitational force and inertia are both proportional to mass, so mass cancels.", [C]),
+      ("Value of g", "The acceleration is about 9.8 m/s^2.", [N])]),
+    ("Pointers in C", "contradicts itself",
+     "A pointer stores an address. So if int x = 5 and int *p = &x, then printing p gives you 5 and printing *p gives you the address of x.",
+     [("What a pointer is", "A pointer stores the memory address of another variable.", [C, P, M]),
+      ("Dereferencing", "*p gives the value stored at the address in p.", [M])]),
+    ("Arrays in C", "off by one",
+     "An array keeps its elements next to each other in memory. If you declare int a[10], the valid indexes run from a[0] up to and including a[10].",
+     [("Contiguous memory", "Array elements are stored next to each other in memory.", [C]),
+      ("Valid indexes", "An array of size n has indexes 0 to n-1.", [M])]),
+    ("Recursion", "mistake fixed in a later message",
+     ["Recursion is when a function calls itself. You don't need a stopping condition because the computer works out when it's finished.",
+      "Oh wait, that's wrong. Without a base case it would call itself for ever and overflow the stack, so you always need a condition where it stops."],
+     [("Self call", "A recursive function calls itself.", [C]),
+      ("Base case", "A base case stops the recursion.", [C]),
+      ("Call stack", "Each call uses stack space, so runaway recursion overflows the stack.", [C, P])]),
+    ("Osmosis", "right, then ruined later",
+     ["Osmosis is water moving through a partially permeable membrane from where there's more water to where there's less.",
+      "So if you put a cell in very salty water, water rushes into the cell and it swells up."],
+     [("Definition", "Water moves across a partially permeable membrane from high to low water concentration.", [C]),
+      ("Effect on cells", "In very salty (hypertonic) solution water leaves the cell and it shrinks.", [M])]),
+    ("Natural selection", "popular but wrong",
+     "Giraffes stretched their necks to reach leaves, and because they needed longer necks their babies were born with longer necks. Over many "
+     "generations the species ended up with long necks.",
+     [("Variation", "Individuals already vary, and some of that variation is inherited.", [N, M]),
+      ("Selection", "Individuals with helpful traits survive and reproduce more.", [N, M]),
+      ("Not driven by need", "Traits gained by effort or need are not passed on.", [M])]),
+    ("Inflation", "correlation with a slip",
+     "Inflation means the general level of prices is rising, so each rupee buys less. When a central bank wants to bring inflation down it cuts "
+     "interest rates, which makes people borrow and spend less.",
+     [("Definition", "Inflation is a rise in the general price level, reducing purchasing power.", [C]),
+      ("Interest rates", "Central banks raise interest rates to reduce borrowing and bring inflation down.", [M])]),
+    ("Statistics", "common p-value mistake",
+     "The null hypothesis is the boring explanation where nothing is going on. If p is 0.03, that means there's a 3 percent chance that the null "
+     "hypothesis is true.",
+     [("Null hypothesis", "The default assumption of no effect.", [C]),
+      ("Meaning of p", "p is the chance of data at least this extreme if the null hypothesis is true.", [M])]),
+    ("Binary and logic", "right, with double negatives",
+     "An AND gate isn't satisfied unless there isn't a single input that's 0. An OR gate only fails to give 1 when nobody gives it a 1.",
+     [("AND gate", "Output is 1 only when all inputs are 1.", [C]),
+      ("OR gate", "Output is 0 only when all inputs are 0.", [C]),
+      ("NOT gate", "A NOT gate flips its input.", [N])]),
+    ("Heat and temperature", "mixes up two ideas",
+     "Temperature is the total amount of heat in an object, which is why a bath of warm water has a higher temperature than a red hot needle.",
+     [("Temperature", "Temperature measures the average kinetic energy of particles.", [M]),
+      ("Heat", "Heat is energy transferred because of a temperature difference.", [N, M])]),
+    ("Transistors", "good and complete",
+     "In an NPN transistor a small current into the base lets a much larger current flow from collector to emitter, roughly beta times bigger. Push enough "
+     "base current in and it saturates and behaves like a closed switch; with no base current it's off, like an open switch.",
+     [("Current gain", "A small base current controls a collector current about beta times larger.", [C]),
+      ("Switching", "It acts as a switch between cut-off and saturation.", [C]),
+      ("Biasing", "A biasing network sets the operating point for amplification.", [N])]),
+]
+
+LESSONS = EASY + HARD
