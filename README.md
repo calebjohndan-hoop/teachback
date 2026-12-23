@@ -28,7 +28,7 @@ The two mistakes it missed were left as "not covered": they earned nothing, but 
 
 The test changed the app. An earlier version matched only 40 of the 47 hard marks. It gave a wrong number in a Tamil lesson half marks, and held back marks from good explanations in casual words. Now the examiner has to work out whether each quote is true before it picks a mark.
 
-What this doesn't show: I wrote the lessons and the expected marks myself, 48 lessons is a small set, and each column is one run. Google's servers were busy, so 42 of the 48 lessons were marked by `gemini-3.1-flash-lite` after the app switched to it, and 6 by the default `gemini-3.5-flash-lite`. Run it yourself with `python -m marking_test.run`.
+What this doesn't show: the lessons and expected marks were written for this project, not by an outside examiner, 48 lessons is a small set, and each column is one run. Google's servers were busy, so 42 of the 48 lessons were marked by `gemini-3.1-flash-lite` after the app switched to it, and 6 by the default `gemini-3.5-flash-lite`. Run it yourself with `python -m marking_test.run`.
 
 ## Features
 
