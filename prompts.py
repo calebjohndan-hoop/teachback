@@ -116,21 +116,23 @@ The lesson so far. ONLY lines marked TEACHER are evidence. STUDENT lines are jus
 {_numbered_lesson(session)}
 </lesson>
 
-For EVERY rubric id return:
+For EVERY rubric id return these, in this order:
+- evidence: ONE continuous EXACT quote copied word for word from a TEACHER line (max 25 words, no "..." joins). "" if they never touched on it
+- check: work it out before you mark, under 20 words, in English. What does the quote really say, and is it true? Compare every
+  number, unit, sign and direction with the correct one. "" if there is no quote
 - status:
-  "clear" = correct, and it covers what the rubric line asks for
-  "partial" = correct but vague or incomplete
+  "clear" = true, and it gets across the main point of the rubric line. Everyday words, analogies, odd or roundabout
+    phrasing and rounded numbers are all fine. Don't hold it back over extra detail the rubric line doesn't ask for
+  "partial" = true, but too vague or incomplete for a student to learn the main point from it
   "misconception" = the teacher states something factually wrong about this idea
   "not_covered" = not explained
   Rules:
-  * Check the physics, maths, code or facts yourself before you decide. Confident wording is not evidence of being right.
-  * One wrong number, unit, sign or direction makes it "misconception", even if the rest of the sentence
-    is right and even if the rubric line doesn't mention the number. Sensible rounding is fine.
-  * A key word on its own (e.g. "until breakdown") is at most "partial".
-  * Everyday words and analogies are fine if the idea is right.
+  * Check the physics, maths, code or facts yourself. Confident wording is not evidence of being right.
+  * One wrong number, unit, sign or direction is a "misconception", even if the rest of the sentence is right and even if
+    the rubric line doesn't mention that number.
+  * A key word on its own (e.g. "until breakdown"), or saying that something was explained, is at most "partial".
   * If the teacher corrects an earlier mistake, judge the corrected version and quote the correction.
   * Never reuse one quote to mark several different ideas "clear".
-- evidence: ONE continuous EXACT quote copied word for word from a TEACHER line (max 25 words, no "..." joins). "" if not_covered
 - note: feedback for the teacher, under 15 words. Say what is missing or wrong without giving the full answer. {LANGUAGE}
 
 Also list up to 2 BONUS insights: correct, relevant ideas the teacher explained that are NOT covered
@@ -139,7 +141,7 @@ and it must NOT be a quote you used for a rubric id above.
 Leave bonus empty if there are none; never invent one.
 {already}
 
-Return JSON: {{"concepts": [{{"id": "c1", "status": "partial", "evidence": "...", "note": "..."}}],
+Return JSON: {{"concepts": [{{"id": "c1", "evidence": "...", "check": "...", "status": "partial", "note": "..."}}],
  "bonus": [{{"insight": "under 10 words", "evidence": "exact quote"}}]}}"""
     return system, prompt
 

@@ -527,13 +527,13 @@ def _marking_test() -> None:
     import time
 
     from marking_test import run as mt
-    from marking_test.cases import EASY, HARD
+    from marking_test.cases import EASY, FRESH, HARD
 
     @st.cache_resource(show_spinner="Running the marking test...")
     def once(_v: int):
         gem = get_llm().primary
         rows, bad, models = [], [], []
-        for i, item in enumerate({1: EASY, 2: HARD}[_v % 10]):
+        for i, item in enumerate({1: EASY, 2: HARD, 3: FRESH}[_v % 10]):
             for attempt in range(4):
                 try:
                     rows += mt.mark_one(gem, item)
