@@ -55,6 +55,7 @@ class Session:
     notes_name: str = ""
     reteach: bool = False     # a follow-up lesson on concepts missed last time
     blocked: int = 0          # messages ignored because they tried to game the marking
+    hints: int = 0            # times the learner said they were stuck
     sid: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     @property

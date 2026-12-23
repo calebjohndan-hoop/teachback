@@ -36,18 +36,21 @@ GENERIC = {
 
 STUDENT_LINES = {
     "kid": {
+        "easier": "That's okay! What's the first thing that pops into your head when you hear {name}?",
         "opening": "Hi teacher! I'm ten and I know NOTHING about {topic}. What is it?",
         "missing": "Ooh okay! But what's {name}? Can you tell me like I'm ten?",
         "vague": "Hmm I kinda get it... can you give me an example of {name} from real life?",
         "misconception": "Wait, wait. That part about {name} confused me... is that really how it works?",
     },
     "skeptic": {
+        "easier": "Take your time. In one plain sentence, what is {name} for?",
         "opening": "Good morning. I'm told you can explain {topic}. Please begin with a precise definition.",
         "missing": "You haven't addressed {name}. How would you define it precisely?",
         "vague": "That's rather imprecise. What exactly do you mean regarding {name}, and how do we know?",
         "misconception": "Hm. Your claim about {name} seems inconsistent. Can you justify it?",
     },
     "whyguy": {
+        "easier": "No stress. Where would I even bump into {name} in real life?",
         "opening": "Yo, so what even is {topic}? Start from zero, I'm lost.",
         "missing": "Okay cool, but what about {name}? Where does that come in?",
         "vague": "But why though? Like why does {name} work that way?",

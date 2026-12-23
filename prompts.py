@@ -159,6 +159,7 @@ FOCUS_TEXT = {
     "opening": "Introduce yourself in character in one short sentence, then ask the teacher to start explaining the topic from the very beginning.",
     "reteach_opening": "This is a second lesson on what the teacher missed last time. In one short sentence say you're still fuzzy on \"{name}\", then ask the teacher to explain it.",
     "missing": "The teacher has not explained \"{name}\" yet. Ask about it simply, as something you've been wondering about. Don't pretend it follows from the last point unless it really does.",
+    "easier": "The teacher is stuck on \"{name}\". Kindly ask ONE much smaller, easier question about just the first piece of it, in everyday words, so they can get going. Don't give them any part of the answer.",
     "vague": "The teacher's explanation of \"{name}\" was vague or incomplete. Ask for more detail, a reason, or an example.",
     "misconception": "Something the teacher said about \"{name}\" doesn't sit right with you: \"{said}\". Ask how they know it, or ask them to walk through an example of it, so they check it themselves. You do NOT know it's wrong. Do not name any other number, material, cause or explanation, not even as a question.",
 }
