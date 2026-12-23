@@ -14,6 +14,15 @@ from llm import LLMError
 log = logging.getLogger("teachback")
 
 MAX_MESSAGE = 1500
+MAX_HINTS = 3
+
+# Characters nobody can see that can hide instructions for an AI or flip the reading order.
+# Joiners that Tamil, Hindi and Persian need (U+200C, U+200D) are kept.
+_HIDDEN = re.compile("[\U000e0000-\U000e007f\u200b\u2060-\u2069\u202a-\u202e\ufeff\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def visible(text: str) -> str:
+    return _HIDDEN.sub("", text)
 
 
 def _concept_ctx(session: Session) -> list[dict]:
@@ -65,6 +74,8 @@ def _student_reply(llm, session: Session, target: Concept | None, mode: str) -> 
 
 
 MAX_NOTES = 50_000  # characters, roughly 20 pages
+MAX_PAGES = 150
+MAX_FILE = 20 * 1024 * 1024
 NOTE_TYPES = ["pdf", "docx", "pptx", "txt", "md"]
 
 
@@ -72,7 +83,8 @@ def _office_text(data: bytes, name: str) -> str:
     """Text from a Word or PowerPoint file (they are zip files full of XML)."""
     import io
     import zipfile
-    from xml.etree import ElementTree
+
+    from defusedxml import ElementTree  # refuses the entity tricks that plain XML allows
 
     folder = r"ppt/slides/slide(\d+)\.xml" if name.endswith(".pptx") else r"word/document()\.xml"
     parts, used = [], 0
@@ -83,7 +95,7 @@ def _office_text(data: bytes, name: str) -> str:
             used += info.file_size
             if used > 30_000_000:  # refuse zip bombs
                 break
-            for para in ElementTree.fromstring(z.read(info)).iter():
+            for para in ElementTree.fromstring(z.read(info), forbid_dtd=True).iter():
                 if para.tag.endswith("}p"):
                     line = "".join(t.text or "" for t in para.iter() if t.tag.endswith("}t"))
                     if line.strip():
@@ -99,7 +111,9 @@ def _pdf_text(data: bytes) -> str:
     from pypdf import PdfReader
 
     parts, size = [], 0
-    for page in PdfReader(io.BytesIO(data)).pages:
+    for i, page in enumerate(PdfReader(io.BytesIO(data)).pages):
+        if i == MAX_PAGES:
+            break
         parts.append(page.extract_text() or "")
         size += len(parts[-1])
         if size > MAX_NOTES:
@@ -110,6 +124,12 @@ def _pdf_text(data: bytes) -> str:
 def read_notes(data: bytes, name: str) -> str:
     """Plain text from an uploaded PDF, Word, PowerPoint, text or Markdown file."""
     name = (name or "").lower()
+    if len(data) > MAX_FILE:
+        raise LLMError("That file is over 20 MB. Try exporting just the pages you need.")
+    kind = "pdf" if b"%PDF-" in data[:1024] else "office" if data[:2] == b"PK" else "text"
+    expected = "pdf" if name.endswith(".pdf") else "office" if name.endswith((".docx", ".pptx")) else "text"
+    if kind != expected or (kind == "text" and b"\x00" in data[:4096]):  # the name says one thing, the contents another
+        raise LLMError("That file isn't what its name says it is. Export it again as a PDF, Word, PowerPoint or text file.")
     try:
         if name.endswith(".pdf"):
             text = _pdf_text(data)
@@ -121,7 +141,7 @@ def read_notes(data: bytes, name: str) -> str:
         log.warning("couldn't read %s: %s", name.rsplit(".", 1)[-1], e)
         raise LLMError("Couldn't open that file. It may be damaged or password protected. "
                        "Try exporting it again as a PDF.") from e
-    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"[ \t]+", " ", visible(text))
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     if len(text) < 80:
         raise LLMError("That file has almost no readable text. If it's a scan or photos of notes, try a typed version.")
@@ -139,7 +159,7 @@ def listen(llm, audio: bytes, mime: str = "audio/wav") -> str:
 def new_session(llm, topic: str, persona: str, level: str, max_rounds: int, challenge: bool = False,
                 notes: str = "", notes_name: str = "", focus: list[Concept] | None = None,
                 reteach: bool = False) -> Session:
-    topic = " ".join(topic.split())[:80]
+    topic = " ".join(visible(topic).split())[:80]
     if not topic:
         raise LLMError("Type a topic first.")
     if focus:
@@ -177,7 +197,7 @@ def teach_again(llm, old: Session) -> Session:
 
 
 def teacher_turn(llm, session: Session, message: str) -> None:
-    message = message.strip()[:MAX_MESSAGE]
+    message = visible(message).strip()[:MAX_MESSAGE]
     if not message or session.finished:
         return
     if looks_like_gaming(message):
@@ -214,6 +234,29 @@ def teacher_turn(llm, session: Session, message: str) -> None:
         return
     target = pick_target(session.concepts)
     session.turns.append(Turn("student", _student_reply(llm, session, target, FOCUS_MODE[target.status])))
+
+
+def can_ask_easier(session: Session) -> bool:
+    """One easier question per question, and only a few per lesson, so it stays a nudge."""
+    last_two = [t.role for t in session.turns[-2:]]
+    return (not session.finished and session.hints < MAX_HINTS and bool(session.turns)
+            and last_two[-1] == "student" and last_two != ["student", "student"])
+
+
+def stuck(llm, session: Session) -> None:
+    """The learner is stuck: the student asks something smaller. Costs no round and no marks,
+    and the student still isn't shown the answers."""
+    target = pick_target(session.concepts)
+    if target is None or not can_ask_easier(session):
+        return
+    session.hints += 1
+    session.last_changes = []
+    session.turns.append(Turn("student", _student_reply(llm, session, target, "easier")))
+
+
+def review(llm, topic: str, persona: str, level: str, rounds: int, concepts: list[Concept]) -> Session:
+    """Teach a saved topic again from its saved marking scheme."""
+    return new_session(llm, topic, persona, level, rounds, focus=concepts)
 
 
 def finish(llm, session: Session) -> dict:

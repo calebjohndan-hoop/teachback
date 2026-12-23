@@ -2,13 +2,18 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 import os
 import re
+import secrets
 
 import streamlit as st
 
+import browser
 import coach
+import limits
+import progress
 from engine import STATUS_LABELS, grade, score, transcript_markdown
 from llm import DEFAULT_MODEL, FallbackLLM, GeminiLLM, LLMError
 from mock import MockLLM
@@ -100,7 +105,7 @@ html[data-tb-theme="dark"] {
 [data-testid="stChatInput"] textarea:focus-visible {outline: none !important;}
 [data-testid="stChatInput"]:has(textarea:focus-visible) {outline: 3px solid var(--focus); outline-offset: 2px; border-radius: .6rem;}
 @media (prefers-reduced-motion: reduce) {* {scroll-behavior: auto !important;}}
-@media (max-width: 640px) {.tb-title {font-size: 2.2rem !important;} .tb-grade {font-size: 3.2rem;} .block-container {padding-top: 2.5rem;}}
+@media (max-width: 640px) {.tb-title {font-size: 2.2rem !important;} .tb-grade {font-size: 3.2rem;} .st-key-chatbox {height: 340px !important;} .block-container {padding-top: 2.5rem;}}
 </style>
 """,
     unsafe_allow_html=True,
@@ -159,8 +164,26 @@ def get_llm():
     return MockLLM()
 
 
-def run(fn, *args, **kwargs):
+@st.cache_resource
+def limiter() -> limits.Limiter:
+    return limits.Limiter()  # shared by every visitor
+
+
+def check_limit() -> None:
+    """Protect the app's own Gemini key. Someone using their own key can go as fast as they like."""
+    if not app_key():
+        return
+    visitor = st.session_state.setdefault("visitor", secrets.token_hex(8))
+    address = st.context.ip_address
+    seconds = limiter().wait(visitor, address if isinstance(address, str) else None)
+    if seconds:
+        raise LLMError(limits.explain(seconds))
+
+
+def run(fn, *args, limited: bool = True, **kwargs):
     """Call a coach action and remember if Gemini was down so we can tell the user."""
+    if limited:
+        check_limit()
     llm = get_llm()
     try:
         return fn(llm, *args, **kwargs)
@@ -207,6 +230,7 @@ def start_session(session) -> None:
 
 
 def open_lesson(lesson) -> None:
+    st.session_state.pop("unfinished", None)
     degraded = st.session_state.get("degraded", False)
     start_session(lesson)
     st.session_state.degraded = degraded
@@ -224,16 +248,71 @@ def clear_lesson_state() -> None:
 
 def reset() -> None:
     st.session_state.pop("session", None)
+    changed()
     clear_lesson_state()
 
 
 # ---------- sidebar ----------
+def topics() -> progress.Store:
+    return st.session_state.setdefault("topics", {})
+
+
+def changed(replace: bool = False) -> None:
+    """Mark that there's something new to save in the browser."""
+    st.session_state.save_seq = secrets.token_hex(6)
+    st.session_state.save_replace = replace
+
+
 def record_progress(s) -> None:
     """Remember each finished lesson so learners can see re-teaching pay off."""
-    hist = st.session_state.setdefault("history", [])
-    if any(h["key"] == s.sid for h in hist):
+    done = st.session_state.setdefault("recorded", set())
+    if s.sid not in done:
+        done.add(s.sid)
+        progress.record_lesson(topics(), s)
+        changed()
+
+
+def loaded_from_browser() -> None:
+    """What this browser had saved. It arrives once, just after the page opens."""
+    st.session_state.browser_read = True
+    try:
+        saved, lesson, _ = json.loads(st.session_state.tbstore.saved)
+    except (AttributeError, KeyError, TypeError, ValueError):
         return
-    hist.append({"key": s.sid, "topic": s.topic, "score": score(s.concepts), "reteach": s.reteach})
+    st.session_state.topics = progress.merge(topics(), progress.load(saved, PERSONAS, LEVELS))
+    if "session" not in st.session_state:
+        st.session_state.unfinished = progress.load_lesson(lesson, PERSONAS, LEVELS, coach.MAX_MESSAGE)
+
+
+def save_to_browser() -> None:
+    s = st.session_state.get("session") or st.session_state.get("unfinished")
+    lesson = progress.dump_lesson(s) if s and not s.finished and s.rounds_done else ""
+    browser.storage(load=not st.session_state.get("browser_read"), seq=st.session_state.get("save_seq", ""),
+                    progress=progress.dump(topics()), lesson=lesson,
+                    replace=st.session_state.get("save_replace", False), on_load=loaded_from_browser)
+
+
+def forget_everything() -> None:
+    st.session_state.topics = {}
+    st.session_state.pop("unfinished", None)
+    changed(replace=True)
+
+
+def restore_backup() -> None:
+    f = st.session_state.get("backup_file")
+    if f is None:
+        return
+    got = progress.load(f.getvalue()[:progress.MAX_SAVED * 4].decode("utf-8", errors="ignore"), PERSONAS, LEVELS)
+    if got:
+        st.session_state.topics = progress.merge(topics(), got)
+        changed()
+    st.session_state.restore_note = (f"Restored {len(got)} topic{'s' if len(got) != 1 else ''}." if got
+                                     else "That file isn't a TeachBack backup.")
+
+
+def when(record: dict) -> str:
+    days = progress.days_left(record)
+    return "teach it again now" if days == 0 else "teach it again tomorrow" if days == 1 else f"again in {days} days"
 
 
 with st.sidebar:
@@ -251,14 +330,23 @@ with st.sidebar:
             st.text_input("Gemini model", value=os.getenv("GEMINI_MODEL", DEFAULT_MODEL), key="model_name",
                           help="If this model is busy or retired, TeachBack switches to another automatically.")
 
-    hist = st.session_state.get("history", [])
     st.markdown("#### Your progress")
-    if hist:
-        for h in reversed(hist[-8:]):
-            label = "re-teach" if h["reteach"] else "lesson"
-            st.markdown(f"**{h['score']}/100** · {md(h['topic'])} ({label})")
+    if topics():
+        for rec in sorted(topics().values(), key=lambda r: -r["last"])[:8]:
+            trail = " → ".join(str(m) for _, m in rec["marks"][-4:])
+            st.markdown(f"**{md(rec['topic'])}**: {trail} /100  \n:small[{when(rec)}]")
+        with st.expander("Back up or clear"):
+            st.caption("Your progress is saved in this browser only.")
+            st.download_button("Download a backup", progress.dump(topics()), file_name="teachback_progress.json",
+                               mime="application/json", width="stretch")
+            st.file_uploader("Restore a backup", type=["json"], key="backup_file", max_upload_size=2,
+                             on_change=restore_backup)
+            if st.session_state.get("restore_note"):
+                st.caption(st.session_state.restore_note)
+            sure = st.checkbox("I'm sure I want to delete my progress", key="sure")
+            st.button("Clear my progress", on_click=forget_everything, disabled=not sure, width="stretch")
     else:
-        st.caption("Finish a lesson and your marks show up here, so you can see re-teaching pay off.")
+        st.caption("Finish a lesson and your marks are kept here, in this browser, so you can see re-teaching pay off.")
 
     st.markdown("---")
     st.markdown(
@@ -266,14 +354,15 @@ with st.sidebar:
         "1. AI builds a marking scheme for your topic, or from your own notes.\n"
         "2. You teach, by typing or talking. An AI examiner marks each idea.\n"
         "3. Your student asks about whatever you explained worst.\n"
-        "4. Re-teach just the ideas you missed.\n\n"
+        "4. Re-teach just the ideas you missed, then teach it again a few days later so it sticks.\n\n"
         "🔎 **No made-up credit:** the examiner must quote your exact words, and the app "
         "checks every quote in code before it changes your mark."
     )
     st.caption("🌙 Dark mode follows your device. To switch, open the ⋮ menu (top right) and pick Light or Dark.")
     if api_key():
-        st.caption("🔒 What you type, say or upload is sent to Google Gemini to be marked. TeachBack doesn't "
-                   "store it: it's gone when you close the tab. Don't upload anything private.")
+        st.caption("🔒 What you type, say or upload is sent to Google Gemini to be marked. TeachBack keeps no copy "
+                   "on its server. Your marks and any unfinished lesson are saved in this browser only, so clear "
+                   "them on a shared computer. Don't upload anything private.")
 
 
 # ---------- views ----------
@@ -284,7 +373,44 @@ def render_header() -> None:
                 unsafe_allow_html=True)
 
 
+def open_saved(action, *args) -> None:
+    with st.spinner("Your student is coming back..."):
+        try:
+            lesson = run(action, *args)
+        except LLMError as e:
+            st.error(str(e))
+            return
+    open_lesson(lesson)
+
+
+def render_welcome_back() -> None:
+    """An unfinished lesson, and topics whose time has come."""
+    s = st.session_state.get("unfinished")
+    if s:
+        with st.container(border=True, key="unfinished_card"):
+            st.markdown(f"**You were in the middle of {md(s.topic)}.** "
+                        f"Round {s.rounds_done} of {s.max_rounds}, {score(s.concepts)}/100 so far.")
+            with st.container(horizontal=True, gap="small"):
+                if st.button("Carry on", key="resume", type="primary"):
+                    st.session_state.pop("unfinished")
+                    start_session(s)
+                    st.rerun()
+                if st.button("Throw it away", key="discard"):
+                    st.session_state.pop("unfinished")
+                    changed()
+                    st.rerun()
+    due = progress.due_topics(topics())
+    if due:
+        with st.container(border=True, key="due_card"):
+            st.markdown("**Ready to teach again.** Explaining it after a gap is what makes it stick.")
+            for i, rec in enumerate(due[:3]):
+                if st.button(f"{md(rec['topic'])} ({progress.mastery(rec)}/100)", key=f"due_{i}"):
+                    open_saved(coach.review, rec["topic"], rec["persona"], rec["level"], rec["rounds"],
+                               progress.concepts_of(rec))
+
+
 def render_setup() -> None:
+    render_welcome_back()
     left, right = st.columns([3, 2], gap="large")
     with left:
         st.text_input("What will you teach today?", key="topic", max_chars=80,
@@ -403,6 +529,34 @@ def render_dashboard(s) -> None:
     c2.button("Start over", key="restart", on_click=reset, width="stretch")
 
 
+def ask_easier() -> None:
+    st.session_state.pop("problem", None)
+    st.session_state.easier = True
+
+
+def render_help(s) -> None:
+    """Hear the last question, or ask for an easier one."""
+    busy = bool(st.session_state.get("pending_msg") or st.session_state.get("pending_audio"))
+    last = next((t for t in reversed(s.turns) if t.role == "student"), None)
+    a, b = st.columns(2)
+    with a:
+        if last:
+            browser.speaker(last.text, f"{s.sid}{len(s.turns)}", s.persona, st.session_state.get("aloud", False) and not busy)
+        st.toggle("Read questions aloud", key="aloud")
+    with b:
+        st.button("💡 I'm stuck", key="stuck", on_click=ask_easier, width="stretch",
+                  disabled=busy or not coach.can_ask_easier(s))
+        st.caption("Asks you something smaller. Doesn't cost a round or marks.")
+    if st.session_state.pop("easier", False) and not busy:
+        try:
+            with st.spinner("Thinking of an easier question..."):
+                run(coach.stuck, s)
+            changed()
+        except LLMError as e:
+            st.session_state.problem = str(e)
+        st.rerun()
+
+
 def render_lesson(s) -> None:
     persona = PERSONAS[s.persona]
     page_top()
@@ -420,6 +574,8 @@ def render_lesson(s) -> None:
                 else:
                     say("user", TEACHER, t.text)
 
+        render_help(s)
+
     # Two-step send: store the message, rerun with the input locked, then mark it.
     # This stops a second message (or Finish) from cutting the first one off mid-reply.
     pending, audio = st.session_state.get("pending_msg"), st.session_state.get("pending_audio")
@@ -427,7 +583,7 @@ def render_lesson(s) -> None:
         st.session_state.chat = st.session_state.pop("hand_back")
     can_talk = bool(api_key())
     sent = st.chat_input("One moment..." if pending or audio else
-                         "Type your explanation, or press the mic and say it..." if can_talk else
+                         "Type or say your explanation..." if can_talk else
                          "Explain it to your student...",
                          max_chars=coach.MAX_MESSAGE, key="chat", disabled=bool(pending or audio),
                          accept_audio=can_talk)
@@ -459,6 +615,7 @@ def render_lesson(s) -> None:
             with st.chat_message("assistant", avatar=persona["emoji"]), st.spinner("Marking your explanation..."):
                 try:
                     run(coach.teacher_turn, s, pending)
+                    changed()
                 except LLMError as e:
                     # Put the message back in the box so nothing has to be typed twice.
                     st.session_state.hand_back = pending
@@ -471,7 +628,7 @@ def render_report(s) -> None:
     persona = PERSONAS[s.persona]
     if s.report is None:
         with st.spinner("Writing your report..."):
-            run(coach.finish, s)
+            run(coach.finish, s, limited=False)
         record_progress(s)
         st.session_state.scroll_top = True
         st.rerun()
@@ -506,13 +663,7 @@ def render_report(s) -> None:
         if b1.button("Teach it again", key="again", width="stretch"):
             action = coach.teach_again
         if action:
-            with st.spinner("Your student is coming back..."):
-                try:
-                    lesson = run(action, s)
-                except LLMError as e:
-                    st.error(str(e))
-                    return
-            open_lesson(lesson)
+            open_saved(action, s)
         b2.button("New topic", key="new", on_click=reset, width="stretch")
 
     with right:
@@ -535,3 +686,5 @@ elif session.finished:
     render_report(session)
 else:
     render_lesson(session)
+
+save_to_browser()

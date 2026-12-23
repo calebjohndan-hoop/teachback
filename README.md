@@ -38,9 +38,13 @@ What this doesn't show: the lessons and expected marks were written for this pro
 - **Your own notes:** upload a PDF, Word, PowerPoint or text file and the marking scheme is built from your course.
 - **Any language:** teach in Tamil, Spanish or Hindi and the student answers in the same language.
 - **Re-teach what you missed:** one click starts a new lesson on only the ideas you didn't nail.
+- **"I'm stuck":** the student asks something smaller to get you going. It costs no round and no marks.
+- **Hear the questions:** the student can read them aloud, so a whole lesson can be spoken.
+- **Comes back at the right time:** your marks are saved in your browser, and each topic returns when it's due, after 1, 3, 7, 14, then 30 days. A weak mark brings it back the next day.
+- **Pick up where you left off:** close the tab mid-lesson and carry on later.
 - **Extra credit** for correct ideas that aren't on the scheme. It is shown but never changes the mark.
 - **Final report** with your mark, quotes, corrections, next steps and a transcript to download.
-- **Challenge mode** hides the marking scheme. **Progress** lists the marks from this session.
+- **Challenge mode** hides the marking scheme.
 - **Light and dark**, following your device.
 
 ![A lesson in Tamil, marked against uploaded lecture slides, with a wrong number caught](docs/5_your_notes_any_language.png)
@@ -71,7 +75,7 @@ Gemini reads and judges. Python decides what counts:
 
 ## Why teaching?
 
-Students in Chase et al. (2009), [*Teachable Agents and the Protégé Effect*](https://link.springer.com/doi/10.1007/s10956-009-9180-4), put more effort into learning for a computer character they were teaching than for themselves. Guerrero and Wiley, [*Expecting to Teach Affects Learning*](https://files.eric.ed.gov/fulltext/ED624662.pdf), found that expecting to teach improved learning from text. Those studies are about teaching in general. TeachBack itself has not been tested in a study.
+Students in Chase et al. (2009), [*Teachable Agents and the Protégé Effect*](https://link.springer.com/doi/10.1007/s10956-009-9180-4), put more effort into learning for a computer character they were teaching than for themselves. Guerrero and Wiley, [*Expecting to Teach Affects Learning*](https://files.eric.ed.gov/fulltext/ED624662.pdf), found that expecting to teach improved learning from text. The timetable is based on [a review of 29 studies](https://link.springer.com/article/10.1007/s10648-020-09572-8) in which spaced practice beat cramming by a wide margin (g = 0.74). Those studies are about teaching and practice in general. TeachBack itself has not been tested in a study.
 
 ## Similar projects
 
@@ -83,9 +87,14 @@ Students in Chase et al. (2009), [*Teachable Agents and the Protégé Effect*](h
 - The quote check proves you said the words. Whether they are right is still the AI's judgement, which is why it is measured above. It can miss a mistake.
 - The student can still let a hint slip now and then, because the model behind it knows the topic.
 - Voice is turned into text by Gemini, so check it before sending.
-- Progress lasts for one browser session. There are no accounts.
+- Progress is saved in one browser. There are no accounts, so use the backup file to move it to another device, and clear it on a shared computer.
+- Reading aloud uses the voices on your device, so some languages may not have one.
 - What you teach, your notes and your recordings go to Google's Gemini API. Don't upload anything private.
 - The live app uses Gemini's free tier, so it can be slow or ask you to resend. It sleeps when nobody visits, and waking it takes about 30 seconds.
+
+## Security and privacy
+
+[SECURITY.md](SECURITY.md) lists each risk and what the app does about it, following the OWASP Top 10 for LLM apps. In short: usage limits protect the shared key, uploads are checked and never saved, hidden characters are stripped, raw errors never reach the screen, and saved data is treated as untrusted. Even an edited save file can't create a mark, because every mark is proved again from your words when a lesson is reopened.
 
 ## Accessibility
 
@@ -109,7 +118,7 @@ python -m pip install pytest reportlab
 python -m pytest -q
 ```
 
-136 tests run on every push. They cover the quote check in several languages, the marking rules, attempts to cheat, notes in every format, model switching, what happens when Gemini fails, and a full click-through of the app. They use a fake AI and need no key. The marking test above is separate because it calls the real one.
+183 tests run on every push. They cover the quote check in several languages, the marking rules, attempts to cheat, notes in every format, model switching, what happens when Gemini fails, usage limits, damaged or edited save files, dangerous uploads, and a full click-through of the app. They use a fake AI and need no key. The marking test above is separate because it calls the real one.
 
 ## Files
 
@@ -119,10 +128,13 @@ coach.py        one function per action: start, teach, listen, re-teach, finish,
 engine.py       marking rules, score, picking the next question
 quotes.py       the quote check
 prompts.py      the students and the prompts
+progress.py     saved marks, the re-teaching timetable, unfinished lessons
+limits.py       usage limits
+browser.py      saving in the browser, reading questions aloud
 llm.py          Gemini: model choice, switching, timeouts
 mock.py         offline backup
 marking_test/   lessons with known marks, and the script that scores the examiner
 test_*.py       tests
 ```
 
-Python, Streamlit, Google Gemini (`google-genai`), `pypdf`, pytest. Built for SLAY HACKS 2026.
+Python, Streamlit, Google Gemini (`google-genai`), `pypdf`, `defusedxml`, pytest. Built for SLAY HACKS 2026.

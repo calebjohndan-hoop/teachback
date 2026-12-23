@@ -20,7 +20,19 @@ RETRYABLE = ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED", "500", "503", "UNA
 
 
 class LLMError(Exception):
-    pass
+    """Its message is shown to the learner, so raw API errors only ever go to the log."""
+    bad_key = False
+
+
+def _friendly(e: Exception, busy: str) -> LLMError:
+    text = str(e)
+    if "API key" in text or "API_KEY" in text or "PERMISSION_DENIED" in text or "401" in text:
+        err = LLMError("Gemini didn't accept the API key. Check it and try again.")
+        err.bad_key = True  # trying again or using the backup would only hide this
+        return err
+    if "429" in text or "RESOURCE_EXHAUSTED" in text:
+        return LLMError("Gemini's free limit has been reached for now. Try again in a minute.")
+    return LLMError(busy)
 
 
 def parse_json(text: str) -> dict:
@@ -152,7 +164,7 @@ class GeminiLLM:
             try:
                 raw = self._call(system, prompt, temperature, True)
             except Exception as e:  # noqa: BLE001
-                raise LLMError(f"Gemini is busy or unreachable right now ({task}). Please try again. [{str(e)[:160]}]") from e
+                raise _friendly(e, "Gemini is busy right now. Try again in a few seconds.") from e
             try:
                 data = parse_json(raw)
                 if isinstance(data, dict):
@@ -160,15 +172,16 @@ class GeminiLLM:
                 last = ValueError("model returned non-object JSON")
             except Exception as e:  # noqa: BLE001
                 last = e
-        raise LLMError(f"Gemini returned unreadable output on '{task}': {last}")
+        log.warning("unreadable output on %s: %s", task, str(last)[:120])
+        raise LLMError("Gemini's answer came back garbled. Try again.")
 
     def text(self, task: str, system: str, prompt: str, context: dict | None = None, temperature: float = 0.8) -> str:
         try:
             out = self._call(system, prompt, temperature, False).strip()
         except Exception as e:  # noqa: BLE001
-            raise LLMError(f"Gemini is busy or unreachable right now ({task}). [{str(e)[:160]}]") from e
+            raise _friendly(e, "Gemini is busy right now. Try again in a few seconds.") from e
         if not out:
-            raise LLMError(f"Gemini returned an empty reply on '{task}'")
+            raise LLMError("Gemini's answer came back empty. Try again.")
         return out
 
     def transcribe(self, audio: bytes, mime: str, instruction: str) -> str:
@@ -198,6 +211,8 @@ class FallbackLLM:
         try:
             return self.primary.json(task, system, prompt, context=context, temperature=temperature)
         except LLMError as e:
+            if e.bad_key:
+                raise
             if task in self.NEVER_FALL_BACK:
                 time.sleep(2)  # Gemini overloads are usually a few seconds long
                 try:

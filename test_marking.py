@@ -169,7 +169,7 @@ def test_word_and_powerpoint_notes():
 
 @pytest.mark.parametrize("name", ["a.pdf", "a.docx", "a.pptx"])
 def test_damaged_files_get_a_plain_message(name):
-    with pytest.raises(LLMError, match="Couldn't open"):
+    with pytest.raises(LLMError, match="Couldn't open|isn't what its name says"):
         coach.read_notes(b"not really this kind of file" * 9, name)
 
 

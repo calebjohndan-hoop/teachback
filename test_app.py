@@ -45,7 +45,9 @@ def test_ui_end_to_end(app):
     assert not at.exception and s.reteach and all(c.status == "not_covered" for c in s.concepts)
     at.chat_input(key="chat").set_value(VOLT).run()
     at.button(key="finish").click().run()
-    assert sum("/100" in m.value for m in at.sidebar.markdown) == 2
+    rec = at.session_state["topics"]["ohm's law"]
+    assert len(rec["marks"]) == 2 and rec["marks"][1][1] >= rec["marks"][0][1]  # one topic, two marks
+    assert any(" → " in m.value for m in at.sidebar.markdown)
     at.button(key="new").click().run()
     assert not at.exception and at.button(key="start")
 
@@ -141,3 +143,65 @@ def test_the_page_keeps_its_shape_when_messages_come_and_go(app):
     before = [type(b).__name__ + b.type for b in at.main.children.values()]
     at.chat_input(key="chat").set_value(VOLT).run()
     assert [type(b).__name__ + b.type for b in at.main.children.values()] == before
+
+
+def saved_topic(days_ago):
+    import time
+
+    import progress
+    from engine import Concept, Session
+    s = Session("Osmosis", "whyguy", "school", 5)
+    s.concepts = [Concept("c1", "Membrane", "d", 2, "clear"), Concept("c2", "Direction", "d", 2)]
+    store = {}
+    progress.record_lesson(store, s, time.time() - days_ago * progress.DAY)
+    return store
+
+
+def test_a_saved_topic_comes_back_when_it_is_due(app):
+    app.session_state["topics"] = saved_topic(0)
+    app.run()
+    assert not [b for b in app.button if b.key == "due_0"]
+    app.session_state["topics"] = saved_topic(2)
+    app.run()
+    app.button(key="due_0").click().run()
+    s = app.session_state["session"]
+    assert not app.exception and (s.topic, s.persona, s.max_rounds) == ("Osmosis", "whyguy", 5)
+    assert [c.name for c in s.concepts] == ["Membrane", "Direction"] and all(c.status == "not_covered" for c in s.concepts)
+
+
+def test_an_unfinished_lesson_can_be_carried_on(app):
+    at = start(app)
+    at.chat_input(key="chat").set_value(VOLT).run()
+    s = at.session_state["session"]
+    fresh = AppTest.from_file(APP, default_timeout=30)
+    fresh.session_state["unfinished"] = s
+    fresh.run()
+    fresh.button(key="resume").click().run()
+    assert not fresh.exception and len(fresh.chat_message) == 3 and fresh.session_state["session"].rounds_done == 1
+
+
+def test_stuck_asks_something_easier(app):
+    at = start(app)
+    at.button(key="stuck").click().run()
+    assert not at.exception and len(at.chat_message) == 2
+    assert at.session_state["session"].rounds_done == 0 and at.button(key="stuck").disabled
+
+
+def test_clearing_progress_needs_a_tick_first(app):
+    app.session_state["topics"] = saved_topic(0)
+    app.run()
+    clear = next(b for b in app.sidebar.button if "Clear" in b.label)
+    assert clear.disabled
+    app.checkbox(key="sure").check().run()
+    next(b for b in app.sidebar.button if "Clear" in b.label).click().run()
+    assert app.session_state["topics"] == {}
+
+
+def test_too_many_messages_are_handed_back(app, monkeypatch):
+    import limits
+    at = start(app)
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setattr(limits.Limiter, "wait", lambda self, *a, **k: 30)
+    at.chat_input(key="chat").set_value(VOLT).run()
+    assert not at.exception and "Wait 30 seconds" in at.warning[0].value
+    assert at.session_state["session"].rounds_done == 0
