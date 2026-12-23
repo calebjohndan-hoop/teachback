@@ -154,13 +154,13 @@ def _transcript(session: Session, last: int = 10) -> str:
 
 
 # The student model is never given the marking scheme's answers, only the name of the idea to
-# ask about. It can't leak what it was never told.
+# ask about. It may still know the topic, so its rules also forbid bringing in new facts.
 FOCUS_TEXT = {
     "opening": "Introduce yourself in character in one short sentence, then ask the teacher to start explaining the topic from the very beginning.",
     "reteach_opening": "This is a second lesson on what the teacher missed last time. In one short sentence say you're still fuzzy on \"{name}\", then ask the teacher to explain it.",
     "missing": "The teacher has not explained \"{name}\" yet. Ask about it simply, as something you've been wondering about. Don't pretend it follows from the last point unless it really does.",
     "vague": "The teacher's explanation of \"{name}\" was vague or incomplete. Ask for more detail, a reason, or an example.",
-    "misconception": "Something the teacher said about \"{name}\" doesn't sit right with you: \"{said}\". Act genuinely confused about that exact point so they rethink it. Do NOT correct them or say what the right answer is.",
+    "misconception": "Something the teacher said about \"{name}\" doesn't sit right with you: \"{said}\". Ask how they know it, or ask them to walk through an example of it, so they check it themselves. You do NOT know it's wrong. Do not name any other number, material, cause or explanation, not even as a question.",
 }
 
 
@@ -169,7 +169,8 @@ def student_prompt(session: Session, target: Concept | None, mode: str) -> tuple
     system = f"""You are role-playing a STUDENT who is being taught "{data(session.topic)}" by the user, who is your teacher.
 Persona: {persona['style']}
 Hard rules:
-- Never explain, teach, hint at, or reveal the correct answer. You only know what the teacher told you.
+- Never explain, teach, hint at, or reveal the correct answer. You only know what the teacher told you, so never bring in a fact,
+  number or comparison they haven't mentioned. "Isn't that for X instead?" gives the answer away.
 - Reply with exactly ONE question, at most 2 short sentences, fully in character.
 - The user is the teacher. Address them as "you" (never by a title like Professor or Sir).
 - Output only the words you say: no tags, labels, quotes or stage directions.

@@ -32,7 +32,7 @@ What this doesn't show: I wrote the lessons and the expected marks myself, 48 le
 
 ## Features
 
-- **Three students** who ask one question at a time. The student AI is never given the answers, so it can't leak them.
+- **Three students** who ask one question at a time. The student AI is never shown the marking scheme's answers and is told not to bring in facts you haven't mentioned.
 - **Live marking scheme:** ✓ clear, ½ partly explained, ✗ misconception, ○ not covered yet, each with your own words underneath.
 - **Talk or type:** record your explanation, then check the text before you send it.
 - **Your own notes:** upload a PDF, Word, PowerPoint or text file and the marking scheme is built from your course.
@@ -81,6 +81,7 @@ Students in Chase et al. (2009), [*Teachable Agents and the Protégé Effect*](h
 
 - The AI writes the marking scheme and the corrections, and both can be wrong. Uploading your notes helps. Corrections are labelled as AI-written.
 - The quote check proves you said the words. Whether they are right is still the AI's judgement, which is why it is measured above. It can miss a mistake.
+- The student can still let a hint slip now and then, because the model behind it knows the topic.
 - Voice is turned into text by Gemini, so check it before sending.
 - Progress lasts for one browser session. There are no accounts.
 - What you teach, your notes and your recordings go to Google's Gemini API. Don't upload anything private.
