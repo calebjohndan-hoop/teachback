@@ -12,18 +12,23 @@ You are the teacher. An AI student (a curious kid, a skeptical professor or a "b
 
 ## Can you trust the marks?
 
-This is the part that matters, so it is measured. [`marking_test/`](marking_test/cases.py) holds 31 short lessons with the correct mark for each idea written down in advance: 17 easy ones, and 14 hard ones that hide one wrong number, contradict themselves, get corrected later, or say something right in an odd way. Results from the live app on 23 December 2026:
+This is the part that matters, so it is measured. [`marking_test/`](marking_test/cases.py) holds 48 short lessons with the correct mark for each idea written down in advance. They were marked by the live app on 23 December 2026:
 
-| | Easy | Hard | All |
-| --- | --- | --- | --- |
-| Marks that match the expected mark | 53 / 53 | 31 / 34 | **84 / 87** |
-| Wrong statements caught | 11 / 11 | 9 / 9 | **20 / 20** |
-| Ideas marked clear that weren't earned | 0 / 36 | 0 / 19 | **0 / 55** |
-| Good explanations given full credit | 16 / 16 | 10 / 13 | **26 / 29** |
+| | Easy | Hard | Fresh | All |
+| --- | --- | --- | --- | --- |
+| Lessons | 17 | 19 | 12 | 48 |
+| Marks that match the expected mark | 53 / 53 | 46 / 47 | 29 / 31 | **128 / 131** |
+| Wrong statements caught | 11 / 11 | 12 / 12 | 4 / 6 | **27 / 29** |
+| Ideas marked clear that weren't earned | 0 / 36 | 0 / 23 | 0 / 15 | **0 / 74** |
+| Good explanations given full credit | 16 / 16 | 19 / 20 | 12 / 12 | **47 / 48** |
 
-All three misses were too strict: a right answer given half marks, two of them for an explanation made of double negatives.
+*Easy* lessons are plainly right, wrong or missing. *Hard* ones hide one wrong number, contradict themselves, get corrected later, or say something right in an odd way. *Fresh* ones were written after the examiner's instructions were final and never used to change them, so that column is the fairest.
 
-What this does not show: I wrote both the lessons and the expected marks, 31 lessons is a small set, and each set was run once. The easy set ran on `gemini-3.5-flash-lite`. The hard set ended on `gemini-3.1-flash-lite`, because the app switched models when Google's servers were busy. Run it yourself with `python -m marking_test.run`.
+The two mistakes it missed were left as "not covered": they earned nothing, but the learner wasn't told they were wrong.
+
+The test changed the app. An earlier version matched only 40 of the 47 hard marks. It gave a wrong number in a Tamil lesson half marks, and held back marks from good explanations in casual words. Now the examiner has to work out whether each quote is true before it picks a mark.
+
+What this doesn't show: I wrote the lessons and the expected marks myself, 48 lessons is a small set, and each column is one run. Google's servers were busy, so 42 of the 48 lessons were marked by `gemini-3.1-flash-lite` after the app switched to it, and 6 by the default `gemini-3.5-flash-lite`. Run it yourself with `python -m marking_test.run`.
 
 ## Features
 
@@ -75,7 +80,7 @@ Students in Chase et al. (2009), [*Teachable Agents and the Protégé Effect*](h
 ## Limitations
 
 - The AI writes the marking scheme and the corrections, and both can be wrong. Uploading your notes helps. Corrections are labelled as AI-written.
-- The quote check proves you said the words. Whether they are right is still the AI's judgement, which is why it is measured above.
+- The quote check proves you said the words. Whether they are right is still the AI's judgement, which is why it is measured above. It can miss a mistake.
 - Voice is turned into text by Gemini, so check it before sending.
 - Progress lasts for one browser session. There are no accounts.
 - What you teach, your notes and your recordings go to Google's Gemini API. Don't upload anything private.
