@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import prompts  # noqa: E402
 from engine import Concept, Session, Turn, apply_evaluation  # noqa: E402
-from marking_test.cases import EASY, HARD  # noqa: E402
+from marking_test.cases import EASY, FRESH, HARD  # noqa: E402
 
 
 def mark_one(llm, lesson) -> list[dict]:
@@ -62,7 +62,7 @@ def main() -> None:
     from llm import GeminiLLM
     llm = GeminiLLM(os.environ["GEMINI_API_KEY"], os.getenv("GEMINI_MODEL", ""))
     everything = []
-    for name, lessons in (("Easy", EASY), ("Hard", HARD)):
+    for name, lessons in (("Easy", EASY), ("Hard", HARD), ("Fresh", FRESH)):
         rows = []
         for lesson in lessons:
             rows += mark_one(llm, lesson)
