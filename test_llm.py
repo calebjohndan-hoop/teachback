@@ -11,6 +11,7 @@ from llm import GeminiLLM, LLMError, usable_flash
 def fresh(monkeypatch):
     monkeypatch.setattr(llm, "_AVAILABLE", [])
     monkeypatch.setattr(llm, "_RESOLVED", {})
+    monkeypatch.setattr(llm, "_RESTING", {})
 
 
 def gemini(models, answers):
@@ -65,3 +66,40 @@ def test_unreadable_json_is_retried_once_then_reported():
 def test_audio_is_sent_as_audio():
     g = gemini(["gemini-3.5-flash-lite"], {"gemini-3.5-flash-lite": " hello "})
     assert g.transcribe(b"RIFF", "audio/wav", "write it down") == "hello"
+
+
+def test_a_short_overload_is_waited_out(monkeypatch):
+    from llm import FallbackLLM
+    from mock import MockLLM
+    naps = []
+    monkeypatch.setattr(llm.time, "sleep", naps.append)
+
+    class Flaky:
+        left = 3
+
+        def json(self, *a, **k):
+            Flaky.left -= 1
+            if Flaky.left >= 0:
+                raise LLMError("busy")
+            return {"concepts": []}
+    assert FallbackLLM(Flaky(), MockLLM()).json("evaluate", "s", "p") == {"concepts": []}
+    assert naps == [2, 4, 7]
+    Flaky.left = 9
+    with pytest.raises(LLMError, match="wasn't marked"):
+        FallbackLLM(Flaky(), MockLLM()).json("evaluate", "s", "p")
+
+
+def test_a_model_with_no_quota_left_is_skipped_next_time():
+    models = [f"gemini-3.{n}-flash-lite" for n in (5, 4, 3, 2, 1)] + ["gemini-3.5-flash", "gemini-3-flash"]
+    spent = RuntimeError("429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+    g = gemini(models, {**{m: spent for m in models}, "gemini-3-flash": '{"ok": 1}'})
+    assert g.json("evaluate", "s", "p") == {"ok": 1} and len(g.calls) == 7   # got there in the end
+    g.calls.clear()
+    g.model = models[0]
+    assert g.json("evaluate", "s", "p") == {"ok": 1} and g.calls == ["gemini-3-flash"]  # straight there
+
+
+def test_running_out_of_quota_is_said_plainly():
+    g = gemini(["gemini-3.5-flash-lite"], {"gemini-3.5-flash-lite": RuntimeError("429 RESOURCE_EXHAUSTED")})
+    with pytest.raises(LLMError, match="free limit"):
+        g.json("evaluate", "s", "p")

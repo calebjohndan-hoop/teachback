@@ -14,7 +14,10 @@ DEFAULT_MODEL = "gemini-3.5-flash-lite"  # fast; falls back automatically if ret
 _RESOLVED: dict[str, tuple[str, float]] = {}  # wanted model -> (stand-in that worked, when)
 STAND_IN_SECONDS = 600  # after this, try the wanted model again
 _AVAILABLE: list[str] = []
+_RESTING: dict[str, float] = {}  # model -> when to try it again, after it said its quota was used up
+MAX_TRIES = 8  # free quotas are per model, so another model often still has some left
 TIME_BUDGET = 40  # seconds: stop trying more models after this, so nobody stares at a spinner
+RETRY_PAUSES = (2, 4, 7)  # seconds between tries when only Gemini will do
 RETRYABLE = ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED", "500", "503", "UNAVAILABLE",
              "504", "DEADLINE", "timed out", "Timeout", "timeout")
 
@@ -22,6 +25,7 @@ RETRYABLE = ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED", "500", "503", "UNA
 class LLMError(Exception):
     """Its message is shown to the learner, so raw API errors only ever go to the log."""
     bad_key = False
+    out_of_quota = False
 
 
 def _friendly(e: Exception, busy: str) -> LLMError:
@@ -31,7 +35,9 @@ def _friendly(e: Exception, busy: str) -> LLMError:
         err.bad_key = True  # trying again or using the backup would only hide this
         return err
     if "429" in text or "RESOURCE_EXHAUSTED" in text:
-        return LLMError("Gemini's free limit has been reached for now. Try again in a minute.")
+        err = LLMError("Gemini's free limit has been reached for now. Try again in a minute.")
+        err.out_of_quota = True
+        return err
     return LLMError(busy)
 
 
@@ -103,7 +109,8 @@ class GeminiLLM:
         """Current model first, then other usable Flash models."""
         names = self._available()
         first = pick_model(names, self.model) if names else self.model
-        return [first] + [n for n in usable_flash(names) if n != first][:4]
+        others = [n for n in usable_flash(names) if n != first]
+        return sorted([first] + others, key=lambda n: _RESTING.get(n, 0) > time.time())  # rested ones first
 
     def _thinking(self):
         """Keep reasoning short: TeachBack needs quick, simple replies."""
@@ -132,7 +139,8 @@ class GeminiLLM:
         """Try the current model; if it is missing, overloaded or too slow, fall back."""
         tried: list[str] = []
         last: Exception | None = None
-        try_list = [self.model]
+        resting = _RESTING.get(self.model, 0) > time.time()
+        try_list = self._candidates() if resting else [self.model]
         started = time.time()
         while try_list:
             model = try_list.pop(0)
@@ -151,10 +159,12 @@ class GeminiLLM:
                 msg = str(e)
                 log.warning("gemini %s failed after %.1fs: %s", model, time.time() - t0, msg[:200])
                 last = e
-                if not any(s in msg for s in RETRYABLE) or len(tried) >= 5 \
+                if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+                    _RESTING[model] = time.time() + (1800 if "PerDay" in msg else 60)
+                if not any(s in msg for s in RETRYABLE) or len(tried) >= MAX_TRIES \
                         or time.time() - started > TIME_BUDGET:
                     break
-                if len(tried) == 1:
+                if len(tried) == 1 and not resting:
                     try_list = [m for m in self._candidates() if m not in tried]
         raise last if last else LLMError("no model available")
 
@@ -208,23 +218,26 @@ class FallbackLLM:
     NEVER_FALL_BACK = {"evaluate"}
 
     def json(self, task: str, system: str, prompt: str, context: dict | None = None, temperature: float = 0.2) -> dict:
+        started = time.time()
         try:
             return self.primary.json(task, system, prompt, context=context, temperature=temperature)
         except LLMError as e:
             if e.bad_key:
                 raise
-            if task in self.NEVER_FALL_BACK:
-                time.sleep(2)  # Gemini overloads are usually a few seconds long
-                try:
-                    return self.primary.json(task, system, prompt, context=context, temperature=temperature)
-                except LLMError as e2:
-                    log.warning("examiner unavailable, message not marked: %s", str(e2)[:120])
-                    raise LLMError("Gemini's examiner is busy, so this message wasn't marked. "
-                                   "Send it again in a few seconds.") from e2
-            if task == "concept_map" and (context or {}).get("has_notes"):
-                # The backup can't read notes, and pretending it did would be a lie.
-                raise LLMError("Gemini is busy, so your notes couldn't be read just now. "
-                               "Try again in a few seconds.") from e
+            notes = task == "concept_map" and (context or {}).get("has_notes")
+            if task in self.NEVER_FALL_BACK or notes:  # worth waiting for: overloads usually pass in seconds
+                for pause in RETRY_PAUSES:
+                    time.sleep(pause)
+                    try:
+                        return self.primary.json(task, system, prompt, context=context, temperature=temperature)
+                    except LLMError as again:
+                        log.warning("%s still unavailable: %s", task, str(again)[:120])
+                    if time.time() - started > TIME_BUDGET:
+                        break
+                # The backup can't mark, and it can't read notes. Pretending it did would be a lie.
+                why, wait = ("has reached its free limit", "a minute") if e.out_of_quota else ("is busy", "a few seconds")
+                raise LLMError(f"Gemini {why}, so " + ("your notes couldn't be read just now. Try again in " if notes else
+                                                       "this message wasn't marked. Send it again in ") + wait + ".") from e
             log.warning("falling back to offline brain for %s: %s", task, str(e)[:120])
             self.degraded = True
             return self.backup.json(task, system, prompt, context=context, temperature=temperature)

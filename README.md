@@ -118,7 +118,7 @@ python -m pip install pytest reportlab
 python -m pytest -q
 ```
 
-183 tests run on every push. They cover the quote check in several languages, the marking rules, attempts to cheat, notes in every format, model switching, what happens when Gemini fails, usage limits, damaged or edited save files, dangerous uploads, and a full click-through of the app. They use a fake AI and need no key. The marking test above is separate because it calls the real one.
+186 tests run on every push. They cover the quote check in several languages, the marking rules, attempts to cheat, notes in every format, model switching, what happens when Gemini fails, usage limits, damaged or edited save files, dangerous uploads, and a full click-through of the app. They use a fake AI and need no key. The marking test above is separate because it calls the real one.
 
 ## Files
 
