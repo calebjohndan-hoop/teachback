@@ -94,7 +94,7 @@ Students in Chase et al. (2009), [*Teachable Agents and the Protégé Effect*](h
 
 ## Security and privacy
 
-[SECURITY.md](SECURITY.md) lists each risk and what the app does about it, following the OWASP Top 10 for LLM apps. In short: usage limits protect the shared key, uploads are checked and never saved, hidden characters are stripped, raw errors never reach the screen, and saved data is treated as untrusted. Even an edited save file can't create a mark, because every mark is proved again from your words when a lesson is reopened.
+[SECURITY.md](SECURITY.md) lists each risk and what the app does about it, following the OWASP Top 10 for LLM apps. In short: usage limits protect the shared key, uploads are checked and never saved, hidden characters are stripped, raw errors never reach the screen, and saved data is treated as untrusted. When you reopen an unfinished lesson, its marks are proved again from your words, so editing the saved copy can't add one.
 
 ## Accessibility
 

@@ -18,11 +18,13 @@ MAX_HINTS = 3
 
 # Characters nobody can see that can hide instructions for an AI or flip the reading order.
 # Joiners that Tamil, Hindi and Persian need (U+200C, U+200D) are kept.
-_HIDDEN = re.compile("[\U000e0000-\U000e007f\u200b\u2060-\u2069\u202a-\u202e\ufeff\x00-\x08\x0b\x0c\x0e-\x1f]")
+_HIDDEN_RANGES = [(0xE0000, 0xE007F), (0x200B, 0x200B), (0x2060, 0x2069), (0x202A, 0x202E), (0xFEFF, 0xFEFF),
+                  (0x00, 0x08), (0x0B, 0x0C), (0x0E, 0x1F)]
+_HIDDEN = {code: None for first, last in _HIDDEN_RANGES for code in range(first, last + 1)}
 
 
 def visible(text: str) -> str:
-    return _HIDDEN.sub("", text)
+    return text.translate(_HIDDEN)
 
 
 def _concept_ctx(session: Session) -> list[dict]:
