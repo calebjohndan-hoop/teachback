@@ -67,6 +67,7 @@ Return JSON exactly like:
 Rules:
 - Use the language the topic or notes are written in.
 - 5 to 7 concepts that don't overlap, ordered from most fundamental to most advanced.
+- If an idea has a key number, formula or direction, put the correct one in its description.
 - weight: 3 = essential, 2 = important, 1 = nice to have.
 - If the topic is not a real teachable subject, return {{"concepts": []}}."""
     if notes:
@@ -123,6 +124,8 @@ For EVERY rubric id return:
   "not_covered" = not explained
   Rules:
   * Check the physics, maths, code or facts yourself before you decide. Confident wording is not evidence of being right.
+  * One wrong number, unit, sign or direction makes it "misconception", even if the rest of the sentence
+    is right and even if the rubric line doesn't mention the number. Sensible rounding is fine.
   * A key word on its own (e.g. "until breakdown") is at most "partial".
   * Everyday words and analogies are fine if the idea is right.
   * If the teacher corrects an earlier mistake, judge the corrected version and quote the correction.
