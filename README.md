@@ -90,7 +90,7 @@ Students in Chase et al. (2009), [*Teachable Agents and the Protégé Effect*](h
 - Progress is saved in one browser. There are no accounts, so use the backup file to move it to another device, and clear it on a shared computer.
 - Reading aloud uses the voices on your device, so some languages may not have one.
 - What you teach, your notes and your recordings go to Google's Gemini API. Don't upload anything private.
-- The live app uses Gemini's free tier, so it can be slow or ask you to resend. It sleeps when nobody visits, and waking it takes about 30 seconds.
+- The live app uses Gemini's free tier, so it can be slow or ask you to resend. Streamlit puts it to sleep when nobody visits. A scheduled job opens it every six hours to prevent that, but if you do find it asleep, waking it takes about 30 seconds.
 
 ## Security and privacy
 
