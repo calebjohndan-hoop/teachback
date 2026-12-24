@@ -1,0 +1,22 @@
+name: keep awake
+# Streamlit's free hosting puts an app to sleep when nobody visits. This opens the app like a
+# visitor would, and presses the wake up button if it's asleep. It never starts a lesson, so it uses no AI quota.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/keep-awake.yml", ".github/keep_awake.py"]
+permissions:
+  contents: read
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: python .github/keep_awake.py
